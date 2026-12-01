@@ -325,9 +325,9 @@ impl Field {
     /// Returns `true` if `self` is less than `another`, comparing them as integers in `0..p`.
     ///
     /// `Field` supports `==` and `!=`, but not the ordering operators `<`, `<=`, `>` and `>=`, and
-    /// doesn't implement [`crate::cmp::Ord`]; this is how to order field elements. For `a > b`,
-    /// use `b.lt(a)`. The result is fully constrained. Field arithmetic wraps around, so `-1` is
-    /// the largest field element.
+    /// doesn't implement [`crate::cmp::Ord`]; this and [`Field::gt`] are how to order field
+    /// elements. The result is fully constrained. Field arithmetic wraps around, so `-1` is the
+    /// largest field element.
     ///
     /// Example:
     ///
@@ -348,6 +348,19 @@ impl Field {
             let low_borrow = subtract_ordering_limbs(x_lo, y_lo, 0);
             subtract_ordering_limbs(x_hi, y_hi, low_borrow as Field)
         }
+    }
+
+    /// Returns `true` if `self` is greater than `another`, comparing them as integers in `0..p`.
+    ///
+    /// Example:
+    ///
+    /// ```noir
+    /// assert(2.gt(1));
+    /// assert(!2.gt(2));
+    /// assert((-1).gt(1));
+    /// ```
+    pub fn gt(self, another: Field) -> bool {
+        another.lt(self)
     }
 
     /// Convert a little endian byte array to a field element.
@@ -874,6 +887,31 @@ mod tests {
     #[test]
     unconstrained fn test_lt_agrees_with_the_canonical_order_unconstrained() {
         assert_lt_agrees_with_the_canonical_order();
+    }
+
+    fn assert_gt_agrees_with_the_canonical_order() {
+        assert(Field::gt(1, 0));
+        assert(!Field::gt(0, 1));
+        assert(!Field::gt(0, 0));
+        assert(!Field::gt(42, 42));
+        assert(Field::gt(0x100, 1));
+        assert(!Field::gt(1, 0x100));
+        assert(Field::gt(-1, 0));
+        assert(Field::gt(-1, 0x100));
+        assert(!Field::gt(0, -1));
+        assert(Field::gt(-1, -2));
+        assert(!Field::gt(-2, -1));
+    }
+
+    #[test]
+    fn test_gt_agrees_with_the_canonical_order() {
+        assert_gt_agrees_with_the_canonical_order();
+    }
+
+    // `Field::gt` takes a different branch outside a constrained context.
+    #[test]
+    unconstrained fn test_gt_agrees_with_the_canonical_order_unconstrained() {
+        assert_gt_agrees_with_the_canonical_order();
     }
 
     // The checks `Field::lt` puts on its hints, fed the values a dishonest prover could return.

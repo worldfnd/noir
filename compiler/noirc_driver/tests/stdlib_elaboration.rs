@@ -151,9 +151,10 @@ fn as_integer_describes_an_integer_type_of_every_width() {
     }
 }
 
-/// `Field::lt`, `Hash` for the integers wider than `u32` and the wrapping operations have one
-/// definition each, and it computes the same values under every field: the wrapping results at
-/// the corners of every width, the 32-bit limbs a hasher is handed, and the canonical order.
+/// `Field::lt` and `Field::gt`, `Hash` for the integers wider than `u32` and the wrapping
+/// operations have one definition each, and it computes the same values under every field: the
+/// wrapping results at the corners of every width, the 32-bit limbs a hasher is handed, and the
+/// canonical order.
 #[test]
 fn wrapping_hash_and_field_order_hold_their_values_under_every_field() {
     let source = "
@@ -172,6 +173,8 @@ fn wrapping_hash_and_field_order_hold_their_values_under_every_field() {
         unconstrained fn check_unconstrained_order() {
             assert(Field::lt(0, -1));
             assert(!Field::lt(-1, 0));
+            assert(Field::gt(-1, 0));
+            assert(!Field::gt(0, -1));
         }
 
         fn main() {
@@ -232,6 +235,14 @@ fn wrapping_hash_and_field_order_hold_their_values_under_every_field() {
                 assert(!Field::lt(-1, 0));
                 assert(Field::lt(-2, -1));
                 assert(!Field::lt(-1, -2));
+                assert(Field::gt(1, 0));
+                assert(!Field::gt(0, 1));
+                assert(!Field::gt(42, 42));
+                assert(Field::gt(0x100, 1));
+                assert(Field::gt(-1, 0x100));
+                assert(!Field::gt(0, -1));
+                assert(Field::gt(-1, -2));
+                assert(!Field::gt(-2, -1));
                 check_unconstrained_order();
             }
         }
