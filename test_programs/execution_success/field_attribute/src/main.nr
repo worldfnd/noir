@@ -17,3 +17,8 @@ fn foo() -> u32 {
 fn foo() -> u32 {
     3
 }
+
+#[field(goldilocks)]
+fn foo() -> u32 {
+    2
+}
