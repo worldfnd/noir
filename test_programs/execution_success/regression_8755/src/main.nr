@@ -1,5 +1,5 @@
 unconstrained fn main() -> pub [u8; 32] {
-    func_2([(0, &mut -292434322542114415011969994633470574393)]).to_le_bytes()
+    func_2([(0, &mut -2924343225)]).to_le_bytes()
 }
 unconstrained fn func_2(mut b: [(u32, &mut Field); 1]) -> Field {
     let mut idx_e: u32 = 0;
@@ -10,5 +10,5 @@ unconstrained fn func_2(mut b: [(u32, &mut Field); 1]) -> Field {
             idx_e = idx_e + 1;
         }
     }
-    (157653526363045079447323020681982670581 / *b[0].1)
+    (-4610330215327643175 / *b[0].1)
 }
