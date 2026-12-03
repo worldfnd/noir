@@ -12,5 +12,6 @@ fn main(a: u32) -> pub [u8; 32] {
     } else {
         -1_Field
     };
-    result.to_le_bytes()
+    let negated: Field = -result;
+    negated.to_le_bytes()
 }
