@@ -1,4 +1,4 @@
-// Test integer addition: 3 + 4 = 7
+// Test that `#[field(..)]` keeps only the `foo` gated on the configured field.
 fn main(mut x: u32) {
     assert(x > foo());
 }
