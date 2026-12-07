@@ -1,4 +1,3 @@
-.claude/skills/design-docs/SKILL.md
 .claude/skills/noir-ssa-tests/SKILL.md
 .github/benchmark_projects.yml
 .github/critical_libraries_status/noir-lang/keccak256/.failures.jsonl
