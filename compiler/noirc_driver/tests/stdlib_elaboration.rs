@@ -272,11 +272,11 @@ fn integer_wrapping_arithmetic_names_no_field() {
     assert!(naming_field.is_empty(), "these name `Field`:\n{}", naming_field.join("\n"));
 }
 
-/// `u8`, `u16` and `u64` wrap in the type twice as wide, under every field.
+/// `u8`, `u16`, `u32` and `u64` wrap in the type twice as wide, under every field.
 #[test]
 fn wrapping_arithmetic_widens_under_every_field() {
     for field in FieldId::ALL {
-        for (bits, wide) in [(8, 16), (16, 32), (64, 128)] {
+        for (bits, wide) in [(8, 16), (16, 32), (32, 64), (64, 128)] {
             for method in ["add", "sub", "mul"] {
                 let source = format!(
                     "use std::ops::{{WrappingAdd, WrappingMul, WrappingSub}};
@@ -323,40 +323,6 @@ fn solve_circuit(
     );
     assert_eq!(acvm.solve(), ACVMStatus::Solved);
     acvm.finalize()
-}
-
-/// Even the Goldilocks circuit backend can lower all six operations on dynamic inputs.
-#[test]
-fn wrapping_32_bit_arithmetic_runs_in_a_circuit() {
-    let source = "
-        use std::ops::{WrappingAdd, WrappingSub, WrappingMul};
-        fn main(x: u32, y: u32, expected: [u32; 3]) {
-            assert(x.wrapping_add(y) == expected[0]);
-            assert(x.wrapping_sub(y) == expected[1]);
-            assert(x.wrapping_mul(y) == expected[2]);
-
-            let a = x as i32;
-            let b = y as i32;
-            assert(a.wrapping_add(b) == expected[0] as i32);
-            assert(a.wrapping_sub(b) == expected[1] as i32);
-            assert(a.wrapping_mul(b) == expected[2] as i32);
-        }
-    ";
-    let program = compile_circuit(source);
-    for (x, y) in [
-        (0, 1),
-        (u32::MAX, 1),
-        (u32::MAX, u32::MAX),
-        (i32::MAX as u32, 1),
-        (i32::MIN as u32, u32::MAX),
-        (0x10000, 0x10000),
-        (0x12345678, 0x9abcdef0),
-    ] {
-        solve_circuit(
-            &program,
-            [x, y, x.wrapping_add(y), x.wrapping_sub(y), x.wrapping_mul(y)].map(u128::from),
-        );
-    }
 }
 
 #[test]

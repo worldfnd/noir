@@ -38,29 +38,29 @@ Inherent and trait impls directly naming an excluded local struct or enum are sk
 
 Standard library code on integers is integer code, and each item has one definition, the same under every field. Mavros, the backend this fork compiles for, lowers every integer width under bn254 and under Goldilocks, so an integer definition needs no copy per field; the same rule for Mavros's own builtins is tracked in [reilabs/mavros#447](https://github.com/reilabs/mavros/issues/447). Where a definition through `Field` would take fewer R1CS rows under one field, it is still not kept beside the integer one: one definition is one body to test and one behaviour under every field, and the extra rows are the accepted price. The tables below record that price, in rows through Mavros for a program that is one call, with ACIR opcode counts from `nargo info` beside them.
 
-Wrapping arithmetic in [`arith`](../noir_stdlib/src/ops/arith.nr) on `u8`, `u16` and `u64` uses the type twice as wide and cuts the result back (`wrapping_arithmetic_widens_under_every_field`). For `u32` and `u128`, addition and subtraction compare first to avoid overflow, and multiplication combines half-width limbs. The `u128` multiplication divides by a constant so a backend can lower it without specializing the callee (`wrapping_u128_multiplication_divides_by_a_constant`). A signed type wraps as the unsigned type of its width. The 32-bit implementations lower to a circuit on Goldilocks because every intermediate fits in `u32` (`wrapping_32_bit_arithmetic_runs_in_a_circuit`).
+Wrapping arithmetic in [`arith`](../noir_stdlib/src/ops/arith.nr) on `u8`, `u16`, `u32` and `u64` uses the type twice as wide and cuts the result back (`wrapping_arithmetic_widens_under_every_field`). For `u128`, addition and subtraction compare first to avoid overflow, and multiplication combines half-width limbs. The `u128` multiplication divides by a constant so a backend can lower it without specializing the callee (`wrapping_u128_multiplication_divides_by_a_constant`). A signed type wraps as the unsigned type of its width. A `u32` or `i32` wrapping operation therefore holds a `u64`, which this compiler's own circuit backend does not lower when it is built for Goldilocks (see [Integer widths](#integer-widths)); Mavros lowers it under both fields.
 
-R1CS rows of one call through Mavros, with the current implementation first and the least expensive measured alternative second:
+R1CS rows of one call through Mavros, with the current implementation first and, second, the least expensive measured alternative that this compiler's circuit backend also lowers:
 
 | bn254 | `u8` | `u16` | `u32` | `u64` | `u128` |
 |---|---|---|---|---|---|
-| `wrapping_add` | 23 / 36 | 35 / 48 | 72 / 51 | 83 / 120 | 202 / 211 |
-| `wrapping_sub` | 23 / 37 | 35 / 49 | 73 / 51 | 83 / 121 | 203 / 211 |
-| `wrapping_mul` | 24 / 44 | 36 / 65 | 130 / 52 | 84 / 180 | 638 / 425 |
+| `wrapping_add` | 23 / 36 | 35 / 48 | 51 / 72 | 83 / 120 | 202 / 211 |
+| `wrapping_sub` | 23 / 37 | 35 / 49 | 51 / 73 | 83 / 121 | 203 / 211 |
+| `wrapping_mul` | 24 / 44 | 36 / 65 | 52 / 130 | 84 / 180 | 638 / 425 |
 
 | Goldilocks | `u8` | `u16` | `u32` | `u64` | `u128` |
 |---|---|---|---|---|---|
-| `wrapping_add` | 65 / 94 | 93 / 130 | 202 / 197 | 254 / 432 | 820 |
-| `wrapping_sub` | 65 / 95 | 93 / 131 | 203 / 197 | 357 / 439 | 835 |
-| `wrapping_mul` | 66 / 120 | 94 / 174 | 364 / 198 | 356 / 996 | 1925 |
+| `wrapping_add` | 65 / 94 | 93 / 130 | 201 / 197 | 254 / 432 | 820 |
+| `wrapping_sub` | 65 / 95 | 93 / 131 | 252 / 197 | 357 / 439 | 835 |
+| `wrapping_mul` | 66 / 120 | 94 / 174 | 216 / 198 | 356 / 996 | 1925 |
 
-The 32-bit routines trade extra rows for a shared implementation that lowers on the Goldilocks circuit backend. A `u128` product on 64-bit limbs held as BN254 field elements would take 425 rows against 638. ACIR opcodes for the current implementations on BN254:
+Under Goldilocks a `u32` operation through `Field` takes fewer rows than widening to `u64`. Widening an addition or a subtraction by one bit, to `u33`, takes fewer than either, 44 rows under bn254 and 126 under Goldilocks, but `u33` is not a width this compiler's circuit backend lowers under any field, so the standard library widens to `u64`. A `u128` product on 64-bit limbs held as BN254 field elements would take 425 rows against 638. ACIR opcodes for the current implementations on BN254:
 
 | | `u8` | `u16` | `u32` | `u64` | `u128` |
 |---|---|---|---|---|---|
-| `wrapping_add` | 7 | 7 | 13 | 7 | 15 |
-| `wrapping_sub` | 9 | 9 | 15 | 9 | 17 |
-| `wrapping_mul` | 7 | 7 | 53 | 16 | 68 |
+| `wrapping_add` | 7 | 7 | 7 | 7 | 15 |
+| `wrapping_sub` | 9 | 9 | 9 | 9 | 17 |
+| `wrapping_mul` | 7 | 7 | 7 | 16 | 68 |
 
 `integer_wrapping_arithmetic_names_no_field` in [`stdlib_elaboration`](../compiler/noirc_driver/tests/stdlib_elaboration.rs) pins that no wrapping operation names `Field` in the monomorphized program under any field, and `wrapping_hash_and_field_order_hold_their_values_under_every_field` checks the definitions at the corners of every width under each field.
 

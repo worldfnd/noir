@@ -309,9 +309,9 @@ pub trait WrappingAdd {
 }
 // docs:end:wrapping-add-trait
 
-// `u8`, `u16`, and `u64` do the operation in the type twice as wide and cut the result back.
-// `u32` and `u128` stay in their own types so they can wrap on backends that cannot lower a
-// wider integer. Addition and subtraction compare first, and multiplication uses half-width limbs.
+// `u8`, `u16`, `u32` and `u64` do the operation in the type twice as wide and cut the result back.
+// `u128` stays in its own type: addition and subtraction compare first, and multiplication uses
+// half-width limbs.
 impl WrappingAdd for u8 {
     fn wrapping_add(self: u8, y: u8) -> u8 {
         ((self as u16) + (y as u16)) as u8
@@ -326,7 +326,7 @@ impl WrappingAdd for u16 {
 
 impl WrappingAdd for u32 {
     fn wrapping_add(self: u32, y: u32) -> u32 {
-        wrapping_add_int(self, y)
+        ((self as u64) + (y as u64)) as u32
     }
 }
 
@@ -410,7 +410,7 @@ impl WrappingSub for u16 {
 
 impl WrappingSub for u32 {
     fn wrapping_sub(self: u32, y: u32) -> u32 {
-        wrapping_sub_int(self, y)
+        ((self as u64) + (0x100000000 - (y as u64))) as u32
     }
 }
 
@@ -494,18 +494,7 @@ impl WrappingMul for u16 {
 
 impl WrappingMul for u32 {
     fn wrapping_mul(self: u32, y: u32) -> u32 {
-        let x_lo = (self as u16) as u32;
-        let x_hi = self >> 16;
-        let y_lo = (y as u16) as u32;
-        let y_hi = y >> 16;
-
-        let low = x_lo * y_lo;
-        // Keep the carry and the low 16 bits of each cross product. The sum fits in u32.
-        let cross_lo_hi = (x_lo * y_hi) as u16;
-        let cross_hi_lo = (x_hi * y_lo) as u16;
-        let high = (low >> 16) + cross_lo_hi as u32 + cross_hi_lo as u32;
-        let high = ((high as u16) as u32) << 16;
-        high + (low as u16) as u32
+        ((self as u64) * (y as u64)) as u32
     }
 }
 
