@@ -267,8 +267,6 @@ impl Field {
     /// use `b.lt(a)`. The result is fully constrained. Field arithmetic wraps around, so `-1` is
     /// the largest field element.
     ///
-    /// For a BN254-only circuit, [`crate::field::bn254::lt`] provides a field-specific comparison.
-    ///
     /// Example:
     ///
     /// ```noir
@@ -535,9 +533,12 @@ global MODULUS_BYTES: u32 = modulus_le_bytes().len();
 /// The bits a field element decomposes into, which is the widest `to_le_bits` accepts.
 pub(crate) global MODULUS_BITS: u32 = modulus_num_bits() as u32;
 
-global ORDER_LIMB_BYTES: u32 = (MODULUS_BYTES + 1) / 2;
-global ORDER_LIMB_BITS: u32 = 8 * ORDER_LIMB_BYTES;
-global ORDER_RADIX: Field = comptime { 256.pow_32(Field::from(ORDER_LIMB_BYTES)) };
+// `Field::lt` reads a field element as `lo + ORDERING_RADIX * hi`, two limbs of half the
+// modulus's bytes, rounded up.
+global ORDERING_LIMB_BYTES: u32 = (MODULUS_BYTES + 1) / 2;
+global ORDERING_LIMB_BITS: u32 = 8 * ORDERING_LIMB_BYTES;
+global ORDERING_RADIX: Field = comptime { 256.pow_32(Field::from(ORDERING_LIMB_BYTES)) };
+// The limbs of `p - 1`.
 global MAX_ORDERING_LIMBS: (Field, Field) = comptime {
     let bytes: [u8; MODULUS_BYTES] = modulus_le_bytes().as_array();
     let (lo, hi) = split_ordering_bytes(bytes);
@@ -548,10 +549,10 @@ global MAX_ORDERING_LIMBS: (Field, Field) = comptime {
 fn split_ordering_bytes(bytes: [u8; MODULUS_BYTES]) -> (Field, Field) {
     let mut lo = 0;
     let mut hi = 0;
-    for i in 0..ORDER_LIMB_BYTES {
-        lo = lo * 256 + Field::from(bytes[ORDER_LIMB_BYTES - 1 - i]);
+    for i in 0..ORDERING_LIMB_BYTES {
+        lo = lo * 256 + Field::from(bytes[ORDERING_LIMB_BYTES - 1 - i]);
     }
-    for i in 0..(MODULUS_BYTES - ORDER_LIMB_BYTES) {
+    for i in 0..(MODULUS_BYTES - ORDERING_LIMB_BYTES) {
         hi = hi * 256 + Field::from(bytes[MODULUS_BYTES - 1 - i]);
     }
     (lo, hi)
@@ -568,17 +569,16 @@ fn ordering_limbs(x: Field) -> (Field, Field) {
     (lo, hi)
 }
 
-// Asserts that `lo` and `hi` are the limbs of `x` as an integer in `0..p`: both are
-// range-checked, recompose to `x`, and represent an integer below `p`.
+// Asserts that `lo` and `hi` are the limbs of `x` as an integer in `0..p`.
 fn assert_ordering_limbs(x: Field, lo: Field, hi: Field) {
-    lo.assert_max_bit_size::<ORDER_LIMB_BITS>();
-    hi.assert_max_bit_size::<ORDER_LIMB_BITS>();
-    assert(lo + ORDER_RADIX * hi == x);
+    lo.assert_max_bit_size::<ORDERING_LIMB_BITS>();
+    hi.assert_max_bit_size::<ORDERING_LIMB_BITS>();
+    assert(lo + ORDERING_RADIX * hi == x);
 
     let (max_lo, max_hi) = MAX_ORDERING_LIMBS;
     let borrow = subtract_ordering_limbs(max_lo, lo, 0);
     // The high limb must subtract without borrowing, so the decomposition is at most p - 1.
-    (max_hi - hi - borrow as Field).assert_max_bit_size::<ORDER_LIMB_BITS>();
+    (max_hi - hi - borrow as Field).assert_max_bit_size::<ORDERING_LIMB_BITS>();
 }
 
 fn subtract_ordering_limbs(x: Field, y: Field, incoming_borrow: Field) -> bool {
@@ -588,17 +588,17 @@ fn subtract_ordering_limbs(x: Field, y: Field, incoming_borrow: Field) -> bool {
     borrow
 }
 
-// For two limbs below ORDER_RADIX and a bit of incoming borrow, exactly one outgoing
-// borrow puts the difference in [0, ORDER_RADIX). The field holds twice the radix.
+// For two limbs below ORDERING_RADIX and a bit of incoming borrow, exactly one outgoing
+// borrow puts the difference in [0, ORDERING_RADIX). The field holds twice the radix.
 fn assert_ordering_borrow(x: Field, y: Field, incoming_borrow: Field, borrow: bool) {
     static_assert(
-        ORDER_LIMB_BITS + 1 < MODULUS_BITS,
+        ORDERING_LIMB_BITS + 1 < MODULUS_BITS,
         "the field must hold twice the limb radix",
     );
     let borrow_bit = borrow as Field;
     borrow_bit.assert_max_bit_size::<1>();
-    let difference = x - y - incoming_borrow + borrow_bit * ORDER_RADIX;
-    difference.assert_max_bit_size::<ORDER_LIMB_BITS>();
+    let difference = x - y - incoming_borrow + borrow_bit * ORDERING_RADIX;
+    difference.assert_max_bit_size::<ORDERING_LIMB_BITS>();
 }
 
 mod tests {
@@ -606,7 +606,7 @@ mod tests {
     use super::{
         assert_ordering_borrow, assert_ordering_limbs, field_less_than, MAX_ORDERING_LIMBS,
         modulus_be_bits, modulus_be_bytes, MODULUS_BITS, MODULUS_BYTES, modulus_le_bits,
-        modulus_le_bytes,
+        modulus_le_bytes, ORDERING_RADIX,
     };
 
     #[test]
@@ -821,6 +821,22 @@ mod tests {
     fn ordering_limbs_reject_the_limbs_of_p_as_zero() {
         let (max_lo, max_hi) = MAX_ORDERING_LIMBS;
         assert_ordering_limbs(0, max_lo + 1, max_hi);
+    }
+
+    #[test(should_fail_with = "call to assert_max_bit_size")]
+    fn ordering_limbs_reject_a_low_limb_past_its_width() {
+        assert_ordering_limbs(ORDERING_RADIX, ORDERING_RADIX, 0);
+    }
+
+    // A high limb of `-1` recomposes and passes the bound, so only its range check rejects it.
+    #[test(should_fail_with = "call to assert_max_bit_size")]
+    fn ordering_limbs_reject_a_negative_high_limb() {
+        assert_ordering_limbs(1 - ORDERING_RADIX, 1, -1);
+    }
+
+    #[test(should_fail)]
+    fn ordering_limbs_reject_the_limbs_of_another_value() {
+        assert_ordering_limbs(1, 0, 0);
     }
 
     #[test(should_fail_with = "call to assert_max_bit_size")]

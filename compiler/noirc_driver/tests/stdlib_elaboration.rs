@@ -213,12 +213,16 @@ fn wrapping_hash_and_field_order_hold_their_values_under_every_field() {
                 assert(limbs.len == 2);
                 assert(limbs.values == [0xffffffff, 0xffffffff, 0, 0]);
                 limbs = Limbs { values: [0; 4], len: 0 };
+                0x1122334455667788u64.hash(&mut limbs);
+                assert(limbs.values == [0x55667788, 0x11223344, 0, 0]);
+                limbs = Limbs { values: [0; 4], len: 0 };
                 0x112233445566778899aabbccddeeff00u128.hash(&mut limbs);
                 assert(limbs.len == 4);
                 assert(limbs.values == [0xddeeff00, 0x99aabbcc, 0x55667788, 0x11223344]);
                 limbs = Limbs { values: [0; 4], len: 0 };
-                (-1i64).hash(&mut limbs);
-                assert(limbs.values == [0xffffffff, 0xffffffff, 0, 0]);
+                i64::min_value().hash(&mut limbs);
+                assert(limbs.len == 2);
+                assert(limbs.values == [0, 0x80000000, 0, 0]);
 
                 assert(Field::lt(0, 1));
                 assert(!Field::lt(1, 0));
