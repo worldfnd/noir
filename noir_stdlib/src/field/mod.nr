@@ -736,16 +736,16 @@ mod tests {
         }
     }
 
-    #[field(bn254)]
-    #[test(should_fail_with = "Field failed to decompose into specified 16 limbs")]
+    #[test(should_fail_with = "Field failed to decompose into specified 4 limbs")]
     unconstrained fn not_enough_limbs_brillig() {
-        let _: [u8; 16] = 0x100000000000000000000000000000000.to_le_bytes();
+        // 2^32 takes five bytes.
+        let _: [u8; 4] = 0x100000000.to_le_bytes();
     }
 
-    #[field(bn254)]
-    #[test(should_fail_with = "Field failed to decompose into specified 16 limbs")]
+    #[test(should_fail_with = "Field failed to decompose into specified 4 limbs")]
     fn not_enough_limbs() {
-        let _: [u8; 16] = 0x100000000000000000000000000000000.to_le_bytes();
+        // 2^32 takes five bytes.
+        let _: [u8; 4] = 0x100000000.to_le_bytes();
     }
 
     #[test(should_fail_with = "Field failed to decompose into specified 0 limbs")]
@@ -841,10 +841,10 @@ mod tests {
         assert(!field_less_than(0 - 1, 0));
     }
 
-    #[field(bn254)]
     #[test]
     unconstrained fn test_large_field_values_unconstrained() {
-        let large_field = 0xffffffffffffffff;
+        // 64 bits wide and below the modulus of every supported field.
+        let large_field = 0xfffffffeffffffff;
 
         let bits: [bool; 64] = large_field.to_le_bits();
         assert_eq(bits[0], true);
@@ -856,10 +856,10 @@ mod tests {
         assert_eq(Field::from_le_bytes::<8>(radix_bytes), large_field);
     }
 
-    #[field(bn254)]
     #[test]
     fn test_large_field_values() {
-        let large_val = 0xffffffffffffffff;
+        // 64 bits wide and below the modulus of every supported field.
+        let large_val = 0xfffffffeffffffff;
 
         let bits: [bool; 64] = large_val.to_le_bits();
         assert_eq(bits[0], true);
