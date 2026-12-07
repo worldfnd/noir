@@ -283,6 +283,7 @@ noir_stdlib/docs/std/fn.println.html
 noir_stdlib/docs/std/fn.static_assert.html
 noir_stdlib/docs/std/fn.verify_proof_with_type.html
 noir_stdlib/docs/std/hash/index.html
+noir_stdlib/docs/std/hash/trait.Hash.html
 noir_stdlib/docs/std/hash/trait.Hasher.html
 noir_stdlib/docs/std/hint/index.html
 noir_stdlib/docs/std/index.html

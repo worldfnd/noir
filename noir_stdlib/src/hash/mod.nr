@@ -367,9 +367,15 @@ comptime fn poseidon2_config_state_size() -> u32 {}
 /// A type that can be fed into a [`Hasher`].
 ///
 /// `hash` writes the value to the hasher as a sequence of `Field`s. Two values that are equal
-/// must write the same sequence. The implementations in the standard library write integers and
-/// `bool`s as a single [`Field`], arrays and tuples as their elements in order, and vectors as
-/// their length followed by their elements.
+/// must write the same sequence. The implementations in the standard library write a `bool` and
+/// an integer of up to 32 bits as a single [`Field`], a wider integer as its 32-bit limbs from the
+/// lowest, arrays and tuples as their elements in order, and vectors as their length followed by
+/// their elements.
+///
+/// A `u64` or `i64` takes two writes and a `u128` four, so a hasher with a fixed capacity must
+/// leave room for them. To hash such a value as one element under a field that holds it, such as
+/// BN254, call `Hasher::write` with `Field::from(value)`, or `Field::from(value as u64)` for an
+/// `i64`.
 ///
 /// The trait can be derived with `#[derive(Hash)]`, which hashes each field of a struct in order.
 ///
@@ -788,18 +794,8 @@ impl Hash for u32 {
     }
 }
 
-#[field(bn254)]
-impl Hash for u64 {
-    fn hash<H>(self, state: &mut H)
-    where
-        H: Hasher,
-    {
-        H::write(state, Field::from(self));
-    }
-}
-
-// A field narrower than the integer takes 32-bit limbs, so no input bit is lost.
-#[field(not(bn254))]
+// A `Hasher` takes field elements and not every field holds a `u64`, so the types wider than
+// `u32` are written as 32-bit limbs, lowest first.
 impl Hash for u64 {
     fn hash<H>(self, state: &mut H)
     where
@@ -810,17 +806,6 @@ impl Hash for u64 {
     }
 }
 
-#[field(bn254)]
-impl Hash for u128 {
-    fn hash<H>(self, state: &mut H)
-    where
-        H: Hasher,
-    {
-        H::write(state, Field::from(self));
-    }
-}
-
-#[field(not(bn254))]
 impl Hash for u128 {
     fn hash<H>(self, state: &mut H)
     where
@@ -861,17 +846,6 @@ impl Hash for i32 {
     }
 }
 
-#[field(bn254)]
-impl Hash for i64 {
-    fn hash<H>(self, state: &mut H)
-    where
-        H: Hasher,
-    {
-        H::write(state, Field::from(self as u64));
-    }
-}
-
-#[field(not(bn254))]
 impl Hash for i64 {
     fn hash<H>(self, state: &mut H)
     where
