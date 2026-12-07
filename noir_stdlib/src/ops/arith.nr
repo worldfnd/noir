@@ -309,10 +309,9 @@ pub trait WrappingAdd {
 }
 // docs:end:wrapping-add-trait
 
-// The operation is done in the type twice as wide and cut back. `u8` and `u16` do so under every
-// field, since every field holds a `u32`. So does `u64`: a field whose modulus a `u128` can reach
-// is one a `u64` reaches already. `u32` does so under bn254 only: elsewhere `u64` can reach the
-// modulus and `u32` cannot, so it goes through `Field`.
+// `u8`, `u16`, and `u64` do the operation in the type twice as wide and cut the result back.
+// `u32` and `u128` stay in their own types so they can wrap on backends that cannot lower a
+// wider integer. Addition and subtraction compare first, and multiplication uses half-width limbs.
 impl WrappingAdd for u8 {
     fn wrapping_add(self: u8, y: u8) -> u8 {
         ((self as u16) + (y as u16)) as u8
@@ -325,17 +324,9 @@ impl WrappingAdd for u16 {
     }
 }
 
-#[field(bn254)]
 impl WrappingAdd for u32 {
     fn wrapping_add(self: u32, y: u32) -> u32 {
-        ((self as u64) + (y as u64)) as u32
-    }
-}
-
-#[field(not(bn254))]
-impl WrappingAdd for u32 {
-    fn wrapping_add(self: u32, y: u32) -> u32 {
-        through_field::wrapping_add32(self, y)
+        wrapping_add_int(self, y)
     }
 }
 
@@ -417,17 +408,9 @@ impl WrappingSub for u16 {
     }
 }
 
-#[field(bn254)]
 impl WrappingSub for u32 {
     fn wrapping_sub(self: u32, y: u32) -> u32 {
-        ((self as u64) + (0x100000000 - (y as u64))) as u32
-    }
-}
-
-#[field(not(bn254))]
-impl WrappingSub for u32 {
-    fn wrapping_sub(self: u32, y: u32) -> u32 {
-        through_field::wrapping_sub32(self, y)
+        wrapping_sub_int(self, y)
     }
 }
 
@@ -509,17 +492,20 @@ impl WrappingMul for u16 {
     }
 }
 
-#[field(bn254)]
 impl WrappingMul for u32 {
     fn wrapping_mul(self: u32, y: u32) -> u32 {
-        ((self as u64) * (y as u64)) as u32
-    }
-}
+        let x_lo = (self as u16) as u32;
+        let x_hi = self >> 16;
+        let y_lo = (y as u16) as u32;
+        let y_hi = y >> 16;
 
-#[field(not(bn254))]
-impl WrappingMul for u32 {
-    fn wrapping_mul(self: u32, y: u32) -> u32 {
-        through_field::wrapping_mul32(self, y)
+        let low = x_lo * y_lo;
+        // Keep the carry and the low 16 bits of each cross product. The sum fits in u32.
+        let cross_lo_hi = (x_lo * y_hi) as u16;
+        let cross_hi_lo = (x_hi * y_lo) as u16;
+        let high = (low >> 16) + cross_lo_hi as u32 + cross_hi_lo as u32;
+        let high = ((high as u16) as u32) << 16;
+        high + (low as u16) as u32
     }
 }
 
@@ -557,14 +543,6 @@ impl WrappingMul for i64 {
     }
 }
 
-#[field(bn254)]
-impl WrappingMul for u128 {
-    fn wrapping_mul(self: u128, y: u128) -> u128 {
-        bn254::wrapping_mul128(self, y)
-    }
-}
-
-#[field(not(bn254))]
 impl WrappingMul for u128 {
     fn wrapping_mul(self: u128, y: u128) -> u128 {
         wrapping_mul128_int(self, y)
@@ -600,7 +578,6 @@ fn wrapping_sub_int<let N: u32>(x: u<N>, y: u<N>) -> u<N> {
 global two_pow_64: u128 = 0x10000000000000000;
 
 /// Multiplies modulo `2^128` using 64-bit limbs.
-#[field(not(bn254))]
 fn wrapping_mul128_int(x: u128, y: u128) -> u128 {
     let x_lo = x % two_pow_64;
     let x_hi = x / two_pow_64;
@@ -612,69 +589,6 @@ fn wrapping_mul128_int(x: u128, y: u128) -> u128 {
     let high = (x_lo * y_hi) % two_pow_64 + (x_hi * y_lo) % two_pow_64 + low / two_pow_64;
 
     low % two_pow_64 + (high % two_pow_64) * two_pow_64
-}
-
-/// `u32` arithmetic through `Field`, for the fields other than bn254. Their modulus holds the sum
-/// and the product of two `u32`, which makes this cheaper than integer code that stays inside
-/// the type.
-#[field(not(bn254))]
-mod through_field {
-    use crate::convert::{From, UnsafeFrom};
-
-    pub(crate) fn wrapping_add32(x: u32, y: u32) -> u32 {
-        u32::unsafe_from(Field::from(x) + Field::from(y))
-    }
-
-    pub(crate) fn wrapping_sub32(x: u32, y: u32) -> u32 {
-        // `2^32` keeps the difference from wrapping around the field without changing its low
-        // 32 bits.
-        u32::unsafe_from(Field::from(x) + 0x100000000 - Field::from(y))
-    }
-
-    pub(crate) fn wrapping_mul32(x: u32, y: u32) -> u32 {
-        u32::unsafe_from(Field::from(x) * Field::from(y))
-    }
-}
-
-/// `u128` multiplication through `Field` arithmetic, which takes fewer constraints than the
-/// integer limb multiplication. Every `u64` and `u128` lies below the bn254 modulus.
-#[field(bn254)]
-mod bn254 {
-    use crate::convert::{From, UnsafeFrom};
-    use crate::ops::arith::two_pow_64;
-
-    /// Splits a 128 bits number into two 64 bits limbs
-    pub(crate) unconstrained fn split64(x: u128) -> (u64, u64) {
-        let lo = x as u64;
-        let hi = (x / two_pow_64) as u64;
-        (lo, hi)
-    }
-
-    /// Split a 128 bits number into two 64 bits limbs
-    /// It will fail if the number is more than 128 bits
-    pub(crate) fn split_into_64_bit_limbs(x: u128) -> (u64, u64) {
-        // Safety: the limbs are constrained below
-        let (x_lo, x_hi) = unsafe { split64(x) };
-        assert(Field::from(x) == Field::from(x_lo) + Field::from(x_hi) * Field::from(two_pow_64));
-        (x_lo, x_hi)
-    }
-
-    pub(crate) fn wrapping_mul128(x: u128, y: u128) -> u128 {
-        let (x_lo, x_hi) = split_into_64_bit_limbs(x);
-        let (y_lo, y_hi) = split_into_64_bit_limbs(y);
-        let (x_lo, x_hi) = (Field::from(x_lo), Field::from(x_hi));
-        let (y_lo, y_hi) = (Field::from(y_lo), Field::from(y_hi));
-        let two_pow_64 = Field::from(two_pow_64);
-        // Multiplication using the limbs:(x_lo + 2**64*x_hi)*(y_lo + 2**64*y_hi)=x_lo*y_lo+...
-        // and skipping the terms over 2**128
-        // Working with u64 limbs ensures that we cannot overflow the field modulus.
-        let low = x_lo * y_lo;
-        let lo = Field::from(u64::unsafe_from(low));
-        let carry = (low - lo) / two_pow_64;
-        let high = x_lo * y_hi + x_hi * y_lo + carry;
-        let hi = Field::from(u64::unsafe_from(high));
-        u128::unsafe_from(lo + two_pow_64 * hi)
-    }
 }
 
 mod tests {
@@ -1159,45 +1073,6 @@ mod tests {
             assert_eq(one.neg(), -one);
         }
 
-    }
-
-    #[field(bn254)]
-    mod split_functions {
-
-        use crate::ops::arith::bn254::{split64, split_into_64_bit_limbs};
-
-        // test split64 and split_into_64_bit_limbs functions
-        #[test]
-        fn test_split_functions() {
-            let small_val = 0x123456789abcdefu128;
-            let large_val = 0x123456789abcdef0123456789abcdef0u128;
-            let max_val = 0xffffffffffffffffffffffffffffffffu128;
-
-            // test split64 (unconstrained)
-            // Safety: testing
-            unsafe {
-                let (lo, hi) = split64(small_val);
-                assert_eq(lo, 0x123456789abcdefu64);
-                assert_eq(hi, 0u64);
-
-                let (lo2, hi2) = split64(large_val);
-                assert_eq(lo2, 0x123456789abcdef0u64);
-                assert_eq(hi2, 0x123456789abcdef0u64);
-            }
-
-            // test split_into_64_bit_limbs (constrained)
-            let (lo3, hi3) = split_into_64_bit_limbs(small_val);
-            assert_eq(lo3, 0x123456789abcdefu64);
-            assert_eq(hi3, 0u64);
-
-            let (lo4, hi4) = split_into_64_bit_limbs(large_val);
-            assert_eq(lo4, 0x123456789abcdef0u64);
-            assert_eq(hi4, 0x123456789abcdef0u64);
-
-            let (lo5, hi5) = split_into_64_bit_limbs(max_val);
-            assert_eq(lo5, 0xffffffffffffffffu64);
-            assert_eq(hi5, 0xffffffffffffffffu64);
-        }
     }
 
     mod traits {
