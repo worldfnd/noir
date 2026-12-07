@@ -26,7 +26,7 @@ impl Field {
     pub fn assert_max_bit_size<let BIT_SIZE: u32>(self) {
         // docs:end:assert_max_bit_size
         static_assert(
-            BIT_SIZE < modulus_num_bits() as u32,
+            BIT_SIZE < MODULUS_BITS,
             "BIT_SIZE must be less than modulus_num_bits",
         );
         __assert_max_bit_size(self, BIT_SIZE);
@@ -267,6 +267,8 @@ impl Field {
     /// use `b.lt(a)`. The result is fully constrained. Field arithmetic wraps around, so `-1` is
     /// the largest field element.
     ///
+    /// For a BN254-only circuit, [`crate::field::bn254::lt`] provides a field-specific comparison.
+    ///
     /// Example:
     ///
     /// ```noir
@@ -274,22 +276,18 @@ impl Field {
     /// assert(!2.lt(2));
     /// assert(!(-1).lt(1));
     /// ```
-    #[field(bn254)]
     pub fn lt(self, another: Field) -> bool {
-        bn254::lt(self, another)
-    }
-
-    /// Returns `true` if `self` is less than `another`, comparing them as integers in `0..p`.
-    ///
-    /// Example:
-    ///
-    /// ```noir
-    /// assert(1.lt(2));
-    /// assert(!2.lt(2));
-    /// ```
-    #[field(not(bn254))]
-    pub fn lt(self, another: Field) -> bool {
-        lt_fallback(self, another)
+        if is_unconstrained() {
+            // Safety: unconstrained context
+            unsafe {
+                field_less_than(self, another)
+            }
+        } else {
+            let (x_lo, x_hi) = ordering_limbs(self);
+            let (y_lo, y_hi) = ordering_limbs(another);
+            let low_borrow = subtract_ordering_limbs(x_lo, y_lo, 0);
+            subtract_ordering_limbs(x_hi, y_hi, low_borrow as Field)
+        }
     }
 
     /// Convert a little endian byte array to a field element.
@@ -537,38 +535,78 @@ global MODULUS_BYTES: u32 = modulus_le_bytes().len();
 /// The bits a field element decomposes into, which is the widest `to_le_bits` accepts.
 pub(crate) global MODULUS_BITS: u32 = modulus_num_bits() as u32;
 
-#[field(not(bn254))]
-fn lt_fallback(x: Field, y: Field) -> bool {
-    if is_unconstrained() {
-        // Safety: unconstrained context
-        unsafe {
-            field_less_than(x, y)
-        }
-    } else {
-        let x_bytes: [u8; MODULUS_BYTES] = x.to_le_bytes();
-        let y_bytes: [u8; MODULUS_BYTES] = y.to_le_bytes();
-        let mut x_is_lt = false;
-        let mut done = false;
-        for i in 0..MODULUS_BYTES {
-            if (!done) {
-                let x_byte = x_bytes[MODULUS_BYTES - 1 - i];
-                let y_byte = y_bytes[MODULUS_BYTES - 1 - i];
-                let bytes_match = x_byte == y_byte;
-                if !bytes_match {
-                    x_is_lt = x_byte < y_byte;
-                    done = true;
-                }
-            }
-        }
-        x_is_lt
+global ORDER_LIMB_BYTES: u32 = (MODULUS_BYTES + 1) / 2;
+global ORDER_LIMB_BITS: u32 = 8 * ORDER_LIMB_BYTES;
+global ORDER_RADIX: Field = comptime { 256.pow_32(Field::from(ORDER_LIMB_BYTES)) };
+global MAX_ORDERING_LIMBS: (Field, Field) = comptime {
+    let bytes: [u8; MODULUS_BYTES] = modulus_le_bytes().as_array();
+    let (lo, hi) = split_ordering_bytes(bytes);
+    // The modulus is odd, so subtracting one only affects the low limb.
+    (lo - 1, hi)
+};
+
+fn split_ordering_bytes(bytes: [u8; MODULUS_BYTES]) -> (Field, Field) {
+    let mut lo = 0;
+    let mut hi = 0;
+    for i in 0..ORDER_LIMB_BYTES {
+        lo = lo * 256 + Field::from(bytes[ORDER_LIMB_BYTES - 1 - i]);
     }
+    for i in 0..(MODULUS_BYTES - ORDER_LIMB_BYTES) {
+        hi = hi * 256 + Field::from(bytes[MODULUS_BYTES - 1 - i]);
+    }
+    (lo, hi)
+}
+
+unconstrained fn ordering_limbs_hint(x: Field) -> (Field, Field) {
+    split_ordering_bytes(x.to_le_bytes())
+}
+
+fn ordering_limbs(x: Field) -> (Field, Field) {
+    // Safety: `assert_ordering_limbs` checks the hint.
+    let (lo, hi) = unsafe { ordering_limbs_hint(x) };
+    assert_ordering_limbs(x, lo, hi);
+    (lo, hi)
+}
+
+// Asserts that `lo` and `hi` are the limbs of `x` as an integer in `0..p`: both are
+// range-checked, recompose to `x`, and represent an integer below `p`.
+fn assert_ordering_limbs(x: Field, lo: Field, hi: Field) {
+    lo.assert_max_bit_size::<ORDER_LIMB_BITS>();
+    hi.assert_max_bit_size::<ORDER_LIMB_BITS>();
+    assert(lo + ORDER_RADIX * hi == x);
+
+    let (max_lo, max_hi) = MAX_ORDERING_LIMBS;
+    let borrow = subtract_ordering_limbs(max_lo, lo, 0);
+    // The high limb must subtract without borrowing, so the decomposition is at most p - 1.
+    (max_hi - hi - borrow as Field).assert_max_bit_size::<ORDER_LIMB_BITS>();
+}
+
+fn subtract_ordering_limbs(x: Field, y: Field, incoming_borrow: Field) -> bool {
+    // Safety: `assert_ordering_borrow` checks the hint.
+    let borrow = unsafe { field_less_than(x, y + incoming_borrow) };
+    assert_ordering_borrow(x, y, incoming_borrow, borrow);
+    borrow
+}
+
+// For two limbs below ORDER_RADIX and a bit of incoming borrow, exactly one outgoing
+// borrow puts the difference in [0, ORDER_RADIX). The field holds twice the radix.
+fn assert_ordering_borrow(x: Field, y: Field, incoming_borrow: Field, borrow: bool) {
+    static_assert(
+        ORDER_LIMB_BITS + 1 < MODULUS_BITS,
+        "the field must hold twice the limb radix",
+    );
+    let borrow_bit = borrow as Field;
+    borrow_bit.assert_max_bit_size::<1>();
+    let difference = x - y - incoming_borrow + borrow_bit * ORDER_RADIX;
+    difference.assert_max_bit_size::<ORDER_LIMB_BITS>();
 }
 
 mod tests {
     use crate::{panic::panic, runtime, static_assert};
     use super::{
-        field_less_than, modulus_be_bits, modulus_be_bytes, MODULUS_BITS, MODULUS_BYTES,
-        modulus_le_bits, modulus_le_bytes,
+        assert_ordering_borrow, assert_ordering_limbs, field_less_than, MAX_ORDERING_LIMBS,
+        modulus_be_bits, modulus_be_bytes, MODULUS_BITS, MODULUS_BYTES, modulus_le_bits,
+        modulus_le_bytes,
     };
 
     #[test]
@@ -767,6 +805,32 @@ mod tests {
     #[test]
     unconstrained fn test_lt_agrees_with_the_canonical_order_unconstrained() {
         assert_lt_agrees_with_the_canonical_order();
+    }
+
+    // The checks `Field::lt` puts on its hints, fed the values a dishonest prover could return.
+
+    #[test]
+    fn ordering_limbs_accept_the_limbs_of_p_minus_one() {
+        let (max_lo, max_hi) = MAX_ORDERING_LIMBS;
+        assert_ordering_limbs(-1, max_lo, max_hi);
+    }
+
+    // The limbs of `p` fit the limb width and recompose to `0`, so only the bound below `p`
+    // rejects them.
+    #[test(should_fail_with = "call to assert_max_bit_size")]
+    fn ordering_limbs_reject_the_limbs_of_p_as_zero() {
+        let (max_lo, max_hi) = MAX_ORDERING_LIMBS;
+        assert_ordering_limbs(0, max_lo + 1, max_hi);
+    }
+
+    #[test(should_fail_with = "call to assert_max_bit_size")]
+    fn ordering_borrow_rejects_a_missing_borrow() {
+        assert_ordering_borrow(1, 2, 0, false);
+    }
+
+    #[test(should_fail_with = "call to assert_max_bit_size")]
+    fn ordering_borrow_rejects_a_spurious_borrow() {
+        assert_ordering_borrow(2, 1, 0, true);
     }
 
     #[test]
