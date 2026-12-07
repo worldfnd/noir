@@ -7,7 +7,5 @@ fn main(a: u32) -> pub [u8; 32] {
     } else {
         -1
     };
-    // Negated, so that the expected `-1` gives the bytes of 1 on every field.
-    let negated = -result;
-    negated.to_le_bytes()
+    result.to_le_bytes()
 }

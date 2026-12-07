@@ -1,5 +1,13 @@
+#[field(bn254)]
+global G_A: Field = 292434322542114415011969994633470574393;
+#[field(not(bn254))]
+global G_A: Field = 2924343225421144150;
+#[field(bn254)]
+global G_B: Field = 157653526363045079447323020681982670581;
+#[field(not(bn254))]
+global G_B: Field = 1576535263630450794;
 unconstrained fn main() -> pub [u8; 32] {
-    func_2([(0, &mut -2924343225)]).to_le_bytes()
+    func_2([(0, &mut -G_A)]).to_le_bytes()
 }
 unconstrained fn func_2(mut b: [(u32, &mut Field); 1]) -> Field {
     let mut idx_e: u32 = 0;
@@ -10,5 +18,5 @@ unconstrained fn func_2(mut b: [(u32, &mut Field); 1]) -> Field {
             idx_e = idx_e + 1;
         }
     }
-    (-4610330215327643175 / *b[0].1)
+    (G_B / *b[0].1)
 }

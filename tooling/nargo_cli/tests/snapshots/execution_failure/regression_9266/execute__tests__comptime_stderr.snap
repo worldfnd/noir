@@ -3,15 +3,15 @@ source: tooling/nargo_cli/tests/execute.rs
 expression: stderr
 ---
 error: Attempt to pop from an empty vector
-  ┌─ src/main.nr:6:18
+  ┌─ src/main.nr:8:18
   │
-6 │     let (_, f) = a.pop_back();
+8 │     let (_, f) = a.pop_back();
   │                  ------------ Assertion failed
   │
   = Call stack:
     1: ?
-            at src/main.nr:4:4
+            at src/main.nr:6:4
     2: main
-            at src/main.nr:6:18
+            at src/main.nr:8:18
 
 Error interpreting main function

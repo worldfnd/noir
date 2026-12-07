@@ -4,17 +4,24 @@ expression: expanded_code
 ---
 use std::convert::UnsafeFrom;
 
+#[field(bn254)]
 global G_A: [Field] = @[
-    0x30644e72e131a029b85045b68181585d2833e84879b97090c7b5d5092aa62ddc,
-    0x43dfcf0e007c7261,
-    0x30644e72e131a029b85045b68181585d2833e84879b97091156b0981fa092480,
+    0x30644e72e131a029b85045b68181585ce4e38774236ffbe89d1069dc112813e3,
+    0x24cb71e04d83e5508bf4e287ea9e3583,
+    0x30644e72e131a029b85045b68181585c2c5167b9c091ca30ec1ab6eca00be712,
 ];
+
+#[field(bn254)]
+global G_B: Field = 0x30644e72e131a029b85045b68181585c528890e6128fd76cc7af80a12f70ec38;
+
+#[field(bn254)]
+global G_C: Field = 0x30644e72e131a029b85045b68181585cf7eacf549671dfdfd99836e659229c5b;
 
 fn main(b: pub u8) -> pub u8 {
     let b: Field = <Field as From<u8>>::from(b);
-    let result: Field = if b == -2840152182309192257_Field {
+    let result: Field = if b == G_B {
         -b
-    } else if b == -6418248756896259717_Field {
+    } else if b == G_C {
         G_A[1887189234_u32]
     } else {
         b
