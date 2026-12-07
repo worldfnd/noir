@@ -1,8 +1,12 @@
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
-use acvm::{FieldConfig, FieldId};
+use acvm::acir::{circuit::Program, native_types::WitnessMap};
+use acvm::blackbox_solver::StubbedBlackBoxSolver;
+use acvm::pwg::{ACVM, ACVMStatus};
+use acvm::{AcirField, FieldConfig, FieldElement, FieldId};
 use noirc_driver::{
-    CompileOptions, check_crate_with_comptime_io, file_manager_with_stdlib, prepare_crate,
+    CompileOptions, check_crate_with_comptime_io, compile_no_check, file_manager_with_stdlib,
+    prepare_crate,
 };
 use noirc_errors::CustomDiagnostic;
 use noirc_frontend::elaborator::{FrontendOptions, UnstableFeature};
@@ -13,19 +17,13 @@ use noirc_frontend::hir::{CheckState, Context, ParsedFiles};
 use noirc_frontend::monomorphization::monomorphize;
 
 /// The frontend options these tests elaborate under: `field`, with enums enabled.
-fn frontend_options(field: FieldId, generic_builtins: bool) -> FrontendOptions<'static> {
+fn frontend_options(field: FieldId) -> FrontendOptions<'static> {
     FrontendOptions {
         debug_comptime_in_file: None,
         enabled_unstable_features: &[UnstableFeature::Enums],
         disable_required_unstable_features: true,
         field: FieldConfig::new(field),
-        generic_builtins,
     }
-}
-
-fn elaborate(source: &str, field: FieldId) -> Vec<String> {
-    let options = frontend_options(field, false);
-    diagnostics_with(source, options).into_iter().map(|(_, rendered)| rendered).collect()
 }
 
 /// Where comptime code prints, with a tracker: it makes the interpreter answer
@@ -54,9 +52,10 @@ fn context_with_stdlib(source: &str) -> (Context, CrateId) {
     (context, crate_id)
 }
 
-/// Every diagnostic of elaborating `source`, rendered, with whether it is a warning. The
-/// standard library's warnings are included, which `check_crate` would drop.
-fn diagnostics_with(source: &str, options: FrontendOptions) -> Vec<(bool, String)> {
+/// Every diagnostic of elaborating `source` under `field`, rendered. The standard library's
+/// warnings are included, which `check_crate` would drop.
+fn elaborate(source: &str, field: FieldId) -> Vec<String> {
+    let options = frontend_options(field);
     let (mut context, crate_id) = context_with_stdlib(source);
     let (mut comptime_io, mut state) = (tracking_io(), CheckState::default());
     let errors =
@@ -69,13 +68,12 @@ fn diagnostics_with(source: &str, options: FrontendOptions) -> Vec<(bool, String
             let diagnostic = CustomDiagnostic::from(error);
             let notes: Vec<_> =
                 diagnostic.secondaries.iter().map(|secondary| secondary.message.clone()).collect();
-            let rendered = format!(
+            format!(
                 "{path} @ {}: {} {}",
                 location.span.start(),
                 diagnostic.message,
                 notes.join(" ")
-            );
-            (diagnostic.is_warning(), rendered)
+            )
         })
         .collect()
 }
@@ -153,32 +151,31 @@ fn as_integer_describes_an_integer_type_of_every_width() {
     }
 }
 
-/// Checks that hold when the field-generic halves of `Field::lt`, the wide `Hash` impls and the
-/// wrapping ops are the ones compiled; `is_bn254` says which field the checks expect to run under.
-fn generic_halves_source(is_bn254: bool) -> String {
-    let not = if is_bn254 { "" } else { "!" };
-    format!(
-        "
-        use std::hash::{{Hash, Hasher}};
-        use std::ops::{{WrappingAdd, WrappingSub, WrappingMul}};
+/// `Field::lt`, `Hash` for the integers wider than `u32` and the wrapping operations have one
+/// definition each, and it computes the same values under every field: the wrapping results at
+/// the corners of every width, the 32-bit limbs a hasher is handed, and the canonical order.
+#[test]
+fn wrapping_hash_and_field_order_hold_their_values_under_every_field() {
+    let source = "
+        use std::hash::{Hash, Hasher};
+        use std::ops::{WrappingAdd, WrappingSub, WrappingMul};
 
-        struct Limbs {{ values: [Field; 4], len: u32 }}
-        impl Hasher for Limbs {{
-            fn finish(self) -> Field {{ Field::from(self.len) }}
-            fn write(&mut self, input: Field) {{
+        struct Limbs { values: [Field; 4], len: u32 }
+        impl Hasher for Limbs {
+            fn finish(self) -> Field { Field::from(self.len) }
+            fn write(&mut self, input: Field) {
                 self.values[self.len] = input;
                 self.len += 1;
-            }}
-        }}
+            }
+        }
 
-        unconstrained fn check_unconstrained_order() {{
+        unconstrained fn check_unconstrained_order() {
             assert(Field::lt(0, -1));
             assert(!Field::lt(-1, 0));
-        }}
+        }
 
-        fn main() {{
-            comptime {{
-                assert({not}(std::field::modulus_num_bits() == 254));
+        fn main() {
+            comptime {
                 let max64 = u64::max_value();
                 let max128 = u128::max_value();
                 assert(max64.wrapping_add(1) == 0);
@@ -211,15 +208,15 @@ fn generic_halves_source(is_bn254: bool) -> String {
                 assert(0x10000u32.wrapping_mul(0x10000) == 0);
                 assert(0x12345678u32.wrapping_mul(0x9abcdef0) == 0x242d2080);
 
-                let mut limbs = Limbs {{ values: [0; 4], len: 0 }};
+                let mut limbs = Limbs { values: [0; 4], len: 0 };
                 max64.hash(&mut limbs);
                 assert(limbs.len == 2);
                 assert(limbs.values == [0xffffffff, 0xffffffff, 0, 0]);
-                limbs = Limbs {{ values: [0; 4], len: 0 }};
+                limbs = Limbs { values: [0; 4], len: 0 };
                 0x112233445566778899aabbccddeeff00u128.hash(&mut limbs);
                 assert(limbs.len == 4);
                 assert(limbs.values == [0xddeeff00, 0x99aabbcc, 0x55667788, 0x11223344]);
-                limbs = Limbs {{ values: [0; 4], len: 0 }};
+                limbs = Limbs { values: [0; 4], len: 0 };
                 (-1i64).hash(&mut limbs);
                 assert(limbs.values == [0xffffffff, 0xffffffff, 0, 0]);
 
@@ -232,10 +229,13 @@ fn generic_halves_source(is_bn254: bool) -> String {
                 assert(Field::lt(-2, -1));
                 assert(!Field::lt(-1, -2));
                 check_unconstrained_order();
-            }}
-        }}
-    "
-    )
+            }
+        }
+    ";
+    for field in FieldId::ALL {
+        let errors = elaborate(source, field);
+        assert!(errors.is_empty(), "{field}: {}", errors.join("\n"));
+    }
 }
 
 /// The monomorphized program of `source`, compiled against the stdlib under `field`.
@@ -249,30 +249,42 @@ fn monomorphized(source: &str, field: FieldId) -> String {
     monomorphize(main, &context.def_interner, false).unwrap().to_string()
 }
 
-/// Wrapping arithmetic names `Field` only where that takes the fewest R1CS rows: `u128`
-/// multiplication under bn254, and `u32` under the other fields, whose modulus holds the sum and
-/// the product of two `u32` while the type twice as wide does not fit it. Everything else is
-/// integer code.
+/// Wrapping arithmetic is integer code under every field: no operation on any integer type names
+/// `Field` in the monomorphized program.
 #[test]
-fn integer_wrapping_arithmetic_names_field_only_where_it_is_cheaper() {
-    let bn254_halves = [("Mul", 128)];
+fn integer_wrapping_arithmetic_names_no_field() {
+    let types = ["u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64"];
+    let mut naming_field = Vec::new();
     for field in FieldId::ALL {
         for op in ["Add", "Sub", "Mul"] {
-            for bits in [8, 16, 32, 64, 128] {
+            for typ in types {
                 let method = op.to_lowercase();
                 let source = format!(
                     "use std::ops::Wrapping{op};
+                    fn main(x: {typ}, y: {typ}) -> pub {typ} {{ x.wrapping_{method}(y) }}"
+                );
+                if monomorphized(&source, field).contains("Field") {
+                    naming_field.push(format!("{field}: wrapping_{method} on {typ}"));
+                }
+            }
+        }
+    }
+    assert!(naming_field.is_empty(), "these name `Field`:\n{}", naming_field.join("\n"));
+}
+
+/// `u8`, `u16` and `u64` wrap in the type twice as wide, under every field.
+#[test]
+fn wrapping_arithmetic_widens_under_every_field() {
+    for field in FieldId::ALL {
+        for (bits, wide) in [(8, 16), (16, 32), (64, 128)] {
+            for method in ["add", "sub", "mul"] {
+                let source = format!(
+                    "use std::ops::{{WrappingAdd, WrappingMul, WrappingSub}};
                     fn main(x: u{bits}, y: u{bits}) -> pub u{bits} {{ x.wrapping_{method}(y) }}"
                 );
                 let program = monomorphized(&source, field);
-                let expected = if field == FieldId::Bn254 {
-                    bn254_halves.contains(&(op, bits))
-                } else {
-                    bits == 32
-                };
-                assert_eq!(
-                    program.contains("Field"),
-                    expected,
+                assert!(
+                    program.contains(&format!("as u{wide}")),
                     "{field}: wrapping_{method} on u{bits}\n{program}"
                 );
             }
@@ -280,19 +292,113 @@ fn integer_wrapping_arithmetic_names_field_only_where_it_is_cheaper() {
     }
 }
 
-/// A `u64` wraps in `u128` under every field: a field whose modulus a `u128` can reach is one a
-/// `u64` reaches already, so the wider type crosses no modulus the operands had not crossed.
+fn compile_circuit(source: &str) -> Program<FieldElement> {
+    let (context, crate_id) = context_with_stdlib(source);
+    let options = CompileOptions::default();
+    let (context, result) =
+        check_crate_with_comptime_io(context, crate_id, &options, &mut tracking_io());
+    result.expect("the program type checks");
+    let main = context.get_main_function(&crate_id).expect("main is defined");
+    compile_no_check(&context, &options, Path::new(""), false, main, None, false)
+        .expect("the program lowers to a circuit")
+        .program
+}
+
+fn solve_circuit(
+    program: &Program<FieldElement>,
+    inputs: impl IntoIterator<Item = u128>,
+) -> WitnessMap<FieldElement> {
+    let circuit = &program.functions[0];
+    let arguments = circuit.circuit_arguments();
+    let inputs: Vec<_> = inputs.into_iter().map(FieldElement::from).collect();
+    assert_eq!(inputs.len(), arguments.len(), "one input per circuit argument");
+    let initial_witness =
+        WitnessMap::from(arguments.into_iter().zip(inputs).collect::<BTreeMap<_, _>>());
+    let mut acvm = ACVM::new(
+        &StubbedBlackBoxSolver,
+        &circuit.opcodes,
+        initial_witness,
+        &program.unconstrained_functions,
+        &[],
+    );
+    assert_eq!(acvm.solve(), ACVMStatus::Solved);
+    acvm.finalize()
+}
+
+/// Even the Goldilocks circuit backend can lower all six operations on dynamic inputs.
 #[test]
-fn wrapping_arithmetic_on_u64_widens_under_every_field() {
-    for field in FieldId::ALL {
-        for method in ["add", "sub", "mul"] {
-            let source = format!(
-                "use std::ops::{{WrappingAdd, WrappingMul, WrappingSub}};
-                fn main(x: u64, y: u64) -> pub u64 {{ x.wrapping_{method}(y) }}"
-            );
-            let program = monomorphized(&source, field);
-            assert!(program.contains("as u128"), "{field}: wrapping_{method}\n{program}");
+fn wrapping_32_bit_arithmetic_runs_in_a_circuit() {
+    let source = "
+        use std::ops::{WrappingAdd, WrappingSub, WrappingMul};
+        fn main(x: u32, y: u32, expected: [u32; 3]) {
+            assert(x.wrapping_add(y) == expected[0]);
+            assert(x.wrapping_sub(y) == expected[1]);
+            assert(x.wrapping_mul(y) == expected[2]);
+
+            let a = x as i32;
+            let b = y as i32;
+            assert(a.wrapping_add(b) == expected[0] as i32);
+            assert(a.wrapping_sub(b) == expected[1] as i32);
+            assert(a.wrapping_mul(b) == expected[2] as i32);
         }
+    ";
+    let program = compile_circuit(source);
+    for (x, y) in [
+        (0, 1),
+        (u32::MAX, 1),
+        (u32::MAX, u32::MAX),
+        (i32::MAX as u32, 1),
+        (i32::MIN as u32, u32::MAX),
+        (0x10000, 0x10000),
+        (0x12345678, 0x9abcdef0),
+    ] {
+        solve_circuit(
+            &program,
+            [x, y, x.wrapping_add(y), x.wrapping_sub(y), x.wrapping_mul(y)].map(u128::from),
+        );
+    }
+}
+
+#[test]
+fn field_order_runs_in_a_circuit() {
+    let byte_count = FieldElement::max_num_bits().div_ceil(8) as usize;
+    let comparison = |lt: &str| {
+        format!(
+            "fn main(x: [u8; {byte_count}], y: [u8; {byte_count}]) -> pub bool {{
+                {lt}(Field::from_le_bytes(x), Field::from_le_bytes(y))
+            }}"
+        )
+    };
+    let program = compile_circuit(&comparison("Field::lt"));
+    let circuit = &program.functions[0];
+    if FieldId::linked() == FieldId::Bn254 {
+        // The comparison every field shares takes no more opcodes than the BN254-specific one.
+        let bn254 = compile_circuit(&comparison("std::field::bn254::lt"));
+        let (shared, specific) = (circuit.opcodes.len(), bn254.functions[0].opcodes.len());
+        assert!(shared <= specific, "Field::lt took {shared} opcodes, bn254::lt {specific}");
+    }
+
+    let zero = FieldElement::zero();
+    let one = FieldElement::one();
+    let max = -one;
+    let mut bytes = vec![0; byte_count.div_ceil(2) + 1];
+    bytes[0] = 1;
+    let radix = FieldElement::from_be_bytes_reduce(&bytes);
+    for (x, y, expected) in [
+        (zero, one, true),
+        (one, zero, false),
+        (zero, max, true),
+        (max, zero, false),
+        (max, max, false),
+        (max - one, max, true),
+        (max, max - one, false),
+        (radix - one, radix, true),
+        (radix, radix - one, false),
+    ] {
+        let inputs = x.to_le_bytes().into_iter().chain(y.to_le_bytes()).map(u128::from);
+        let witness = solve_circuit(&program, inputs);
+        let output = circuit.return_values.0.first().unwrap();
+        assert_eq!(witness[output], FieldElement::from(u128::from(expected)), "{x}, {y}");
     }
 }
 
@@ -302,20 +408,22 @@ fn wrapping_arithmetic_on_u64_widens_under_every_field() {
 fn wrapping_u128_multiplication_divides_by_a_constant() {
     let source = "use std::ops::WrappingMul;
         fn main(x: u128, y: u128) -> pub u128 { x.wrapping_mul(y) }";
-    let program = monomorphized(source, FieldId::Goldilocks);
-    // A local is printed as `name$l<id>`, a global as `name$g<id>`.
-    let by_a_local = program
-        .lines()
-        .filter(|line| {
-            line.split(" / ").chain(line.split(" % ")).skip(1).any(|divisor| {
-                divisor
-                    .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
-                    .next()
-                    .is_some_and(|name| name.contains("$l"))
+    for field in FieldId::ALL {
+        let program = monomorphized(source, field);
+        // A local is printed as `name$l<id>`, a global as `name$g<id>`.
+        let by_a_local = program
+            .lines()
+            .filter(|line| {
+                line.split(" / ").chain(line.split(" % ")).skip(1).any(|divisor| {
+                    divisor
+                        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+                        .next()
+                        .is_some_and(|name| name.contains("$l"))
+                })
             })
-        })
-        .collect::<Vec<_>>();
-    assert!(by_a_local.is_empty(), "{by_a_local:?}\n{program}");
+            .collect::<Vec<_>>();
+        assert!(by_a_local.is_empty(), "{field}: {by_a_local:?}\n{program}");
+    }
 }
 
 /// An `Ordering` is one of three small integers, so comparing integers through `Ord` involves
@@ -346,81 +454,6 @@ fn the_standard_library_does_not_name_its_field() {
             errors.iter().any(|error| error.contains("Could not resolve 'compat' in path")),
             "{field}: {errors:?}"
         );
-    }
-}
-
-#[test]
-fn goldilocks_stdlib_fallbacks_preserve_values() {
-    let errors = elaborate(&generic_halves_source(false), FieldId::Goldilocks);
-    assert!(errors.is_empty(), "{}", errors.join("\n"));
-}
-
-/// `--generic-builtins` compiles the field-generic halves on bn254 too, where they pass the same
-/// checks; without it bn254's own `Hash for u64` writes one element, so the limb check fails.
-/// What the mode leaves behind is at most an unused private helper of a dropped bn254 half
-/// (`bn254::wrapping_mul128` of `WrappingMul for u128`): a stdlib warning `check_crate` never shows.
-#[test]
-fn bn254_takes_the_generic_halves_under_generic_builtins() {
-    let source = generic_halves_source(true);
-    let options = frontend_options(FieldId::Bn254, true);
-    let (warnings, errors): (Vec<_>, Vec<_>) =
-        diagnostics_with(&source, options).into_iter().partition(|(is_warning, _)| *is_warning);
-    let errors: Vec<_> = errors.into_iter().map(|(_, rendered)| rendered).collect();
-    assert!(errors.is_empty(), "{}", errors.join("\n"));
-    let warnings: Vec<_> = warnings.into_iter().map(|(_, rendered)| rendered).collect();
-    assert!(
-        warnings
-            .iter()
-            .all(|warning| warning.starts_with("std/") && warning.contains("unused function")),
-        "the option leaves at most unused private helpers behind in the stdlib: {}",
-        warnings.join("\n")
-    );
-
-    // The interpreter locates a failed `assert` at its condition.
-    let limb_check = source.find("limbs.len == 2").expect("the limb check is in the source");
-    let errors = elaborate(&source, FieldId::Bn254);
-    assert!(
-        errors.len() == 1
-            && errors[0].starts_with(&format!("main.nr @ {limb_check}: Assertion failed")),
-        "bn254 hashes a u64 in one write without the option: {}",
-        errors.join("\n")
-    );
-}
-
-/// `nargo --generic-builtins` reaches the frontend through `CompileOptions`: `check_crate`
-/// accepts the generic halves' checks under bn254 with the option and refuses them without it.
-#[test]
-fn the_compile_option_reaches_the_frontend() {
-    let source = generic_halves_source(true);
-    let with_option =
-        CompileOptions { field: FieldId::Bn254, generic_builtins: true, ..Default::default() };
-    let (context, crate_id) = context_with_stdlib(&source);
-    let (_, result) =
-        check_crate_with_comptime_io(context, crate_id, &with_option, &mut tracking_io());
-    let ((), warnings) = result
-        .unwrap_or_else(|errors| panic!("the generic halves pass under the option: {errors:?}"));
-    assert!(warnings.is_empty(), "the stdlib's warning is not the root crate's: {warnings:?}");
-
-    let without_option = CompileOptions { field: FieldId::Bn254, ..Default::default() };
-    let (context, crate_id) = context_with_stdlib(&source);
-    let (_, result) =
-        check_crate_with_comptime_io(context, crate_id, &without_option, &mut tracking_io());
-    let errors = result.expect_err("bn254's own `Hash for u64` writes one element");
-    assert!(errors.iter().any(|error| error.message.contains("Assertion failed")), "{errors:?}");
-}
-
-/// The option acts on bn254's halves only. Under another field a `not(<field>)` gate excludes
-/// an item the field's range cannot hold (`From<u64>` for `Field` under Goldilocks), which no
-/// benchmark may bring back, so the standard library keeps compiling under every field.
-#[test]
-fn generic_builtins_leave_the_stdlib_compiling_under_every_field() {
-    for field in FieldId::ALL {
-        let options = frontend_options(field, true);
-        let errors: Vec<_> = diagnostics_with("fn main() {}", options)
-            .into_iter()
-            .filter_map(|(is_warning, rendered)| (!is_warning).then_some(rendered))
-            .collect();
-        assert!(errors.is_empty(), "{field}: {}", errors.join("\n"));
     }
 }
 

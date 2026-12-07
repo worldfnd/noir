@@ -1204,7 +1204,6 @@ mod proptests {
                 enabled_unstable_features: &[],
                 disable_required_unstable_features: false,
                 field: acvm::FieldConfig::linked(),
-                generic_builtins: false,
             };
             let mut comptime_io = ComptimeIo::stdout();
             let mut state = CheckState::default();

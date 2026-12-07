@@ -11,13 +11,12 @@ use noirc_frontend::hir::{CheckState, Context, ParsedFiles};
 use noirc_frontend::monomorphization::monomorphize;
 
 /// The frontend options these tests elaborate under: `field`, with enums enabled.
-fn frontend_options(field: FieldId, generic_builtins: bool) -> FrontendOptions<'static> {
+fn frontend_options(field: FieldId) -> FrontendOptions<'static> {
     FrontendOptions {
         debug_comptime_in_file: None,
         enabled_unstable_features: &[UnstableFeature::Enums],
         disable_required_unstable_features: true,
         field: FieldConfig::new(field),
-        generic_builtins,
     }
 }
 
@@ -31,51 +30,44 @@ fn collect_defs(
     CrateDefMap::collect_defs(crate_id, context, options, &mut comptime_io, &mut state)
 }
 
-/// The standard library writes no cast between `Field` and an integer, under any field and
-/// whichever halves of its gated items are compiled: it converts as every other crate does.
+/// The standard library writes no cast between `Field` and an integer under any field: it
+/// converts as every other crate does.
 #[test]
 fn stdlib_never_casts_between_field_and_an_integer() {
     for field in FieldId::ALL {
-        for generic_builtins in [false, true] {
-            let root = Path::new("");
-            let file_name = Path::new("main.nr");
-            let mut file_manager = file_manager_with_stdlib(root);
-            file_manager.add_file_with_source(file_name, "fn main() {}".to_owned()).unwrap();
-            let parsed_files: ParsedFiles = file_manager
-                .as_file_map()
-                .all_file_ids()
-                .map(|&file_id| (file_id, parse_file(&file_manager, file_id)))
-                .collect();
+        let root = Path::new("");
+        let file_name = Path::new("main.nr");
+        let mut file_manager = file_manager_with_stdlib(root);
+        file_manager.add_file_with_source(file_name, "fn main() {}".to_owned()).unwrap();
+        let parsed_files: ParsedFiles = file_manager
+            .as_file_map()
+            .all_file_ids()
+            .map(|&file_id| (file_id, parse_file(&file_manager, file_id)))
+            .collect();
 
-            let mut context = Context::new(file_manager, parsed_files);
-            let crate_id = prepare_crate(&mut context, file_name);
-            let options = frontend_options(field, generic_builtins);
-            let errors = collect_defs(crate_id, &mut context, options);
+        let mut context = Context::new(file_manager, parsed_files);
+        let crate_id = prepare_crate(&mut context, file_name);
+        let errors = collect_defs(crate_id, &mut context, frontend_options(field));
 
-            let offenders: Vec<_> = errors
-                .iter()
-                .filter_map(|error| match error {
-                    CompilationError::TypeError(
-                        inner @ TypeCheckError::FieldCastDenied { location, .. },
-                    ) => {
-                        let path = context.file_manager.path(location.file).unwrap().display();
-                        Some(format!("{path} @ {}: {inner}", location.span.start()))
-                    }
-                    _ => None,
-                })
-                .collect();
-            assert!(
-                offenders.is_empty(),
-                "{field}, generic_builtins = {generic_builtins}:\n{}",
-                offenders.join("\n")
-            );
-        }
+        let offenders: Vec<_> = errors
+            .iter()
+            .filter_map(|error| match error {
+                CompilationError::TypeError(
+                    inner @ TypeCheckError::FieldCastDenied { location, .. },
+                ) => {
+                    let path = context.file_manager.path(location.file).unwrap().display();
+                    Some(format!("{path} @ {}: {inner}", location.span.start()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(offenders.is_empty(), "{field}:\n{}", offenders.join("\n"));
     }
 }
 
 /// Compiles `source` against the stdlib and returns the error messages.
 fn compile_errors(source: &str) -> Vec<String> {
-    compile_errors_with(source, frontend_options(FieldId::linked(), false))
+    compile_errors_with(source, frontend_options(FieldId::linked()))
 }
 
 /// Like `compile_errors`, under the configured field of `options`.
@@ -114,7 +106,7 @@ fn stdlib_conversions_into_field_follow_the_field_width() {
                     assert(Field::from(x) == 1);
                 }}"
             );
-            let options = frontend_options(field, false);
+            let options = frontend_options(field);
             let errors = compile_errors_with(&source, options);
             if config.fits_unsigned(bits) {
                 assert!(errors.is_empty(), "{field}, u{bits}: {errors:?}");
