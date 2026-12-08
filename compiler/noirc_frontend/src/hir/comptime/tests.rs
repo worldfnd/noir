@@ -55,7 +55,7 @@ pub(crate) fn with_interpreter<T>(
     let mut collector = DefCollector::new(def_map);
 
     let options = ElaboratorOptions::test_default();
-    context.def_interner.seed_field_gates(options.field_gates());
+    context.def_interner.seed_field(options.field);
     let reuse_existing_module_declarations = false;
     let mut state = CheckState::default();
     collect_defs(

@@ -1,4 +1,3 @@
-.claude/skills/design-docs/SKILL.md
 .claude/skills/noir-ssa-tests/SKILL.md
 .github/benchmark_projects.yml
 .github/critical_libraries_status/noir-lang/keccak256/.failures.jsonl
@@ -283,6 +282,7 @@ noir_stdlib/docs/std/fn.println.html
 noir_stdlib/docs/std/fn.static_assert.html
 noir_stdlib/docs/std/fn.verify_proof_with_type.html
 noir_stdlib/docs/std/hash/index.html
+noir_stdlib/docs/std/hash/trait.Hash.html
 noir_stdlib/docs/std/hash/trait.Hasher.html
 noir_stdlib/docs/std/hint/index.html
 noir_stdlib/docs/std/index.html
