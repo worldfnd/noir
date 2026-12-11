@@ -187,6 +187,12 @@ pub enum Builtin {
     // Foreign (`#[foreign]`) functions that are not ACIR black box functions.
     Poseidon2ConfigStateSize,
 
+    // Mavros intrinsics, declared by Mavros' additions to the standard library.
+    // This compiler refuses all of them.
+    MavrosSpread,
+    MavrosUnsafeCast,
+    MavrosUnspread,
+
     /// A foreign (`#[foreign]`) function implemented as an ACIR black box function
     /// (hashes, curve operations, signature verification). Excluded from the strum
     /// derives because of its payload; [`Self::lookup`] and [`Self::name`] handle it
