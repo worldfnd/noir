@@ -2,11 +2,14 @@
 source: tooling/nargo_cli/tests/execute.rs
 expression: expanded_code
 ---
+#[field(bn254)]
+global G_A: Field = 0xdc00cd465f4bdefbeeb6731452b87f39;
+
+#[field(bn254)]
+global G_B: Field = 0x769af6f849e086afd7edb61e0caa76f5;
+
 unconstrained fn main() -> pub [u8; 32] {
-    func_2(
-        [(0_u32, &mut -292434322542114415011969994633470574393_Field)],
-    )
-        .to_le_bytes()
+    func_2([(0_u32, &mut -G_A)]).to_le_bytes()
 }
 
 unconstrained fn func_2(mut b: [(u32, &mut Field); 1]) -> Field {
@@ -18,5 +21,5 @@ unconstrained fn func_2(mut b: [(u32, &mut Field); 1]) -> Field {
             idx_e = idx_e + 1_u32;
         }
     }
-    157653526363045079447323020681982670581_Field / *b[0_u32].1
+    G_B / *b[0_u32].1
 }

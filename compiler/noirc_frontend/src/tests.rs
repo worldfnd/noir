@@ -19,6 +19,7 @@ mod functions;
 mod globals;
 mod imports;
 mod lambdas;
+mod mavros_intrinsics;
 mod meta_quote_roundtrip;
 mod metaprogramming;
 mod name_shadowing;

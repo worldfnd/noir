@@ -3,23 +3,23 @@ source: tooling/nargo_cli/tests/execute.rs
 expression: stderr
 ---
 bug: Assertion is always false: Attempt to pop from an empty vector
-  ┌─ src/main.nr:5:18
+  ┌─ src/main.nr:8:18
   │
-5 │     let (_, f) = a.pop_back();
+8 │     let (_, f) = a.pop_back();
   │                  ---------- As a result, the compiled circuit is ensured to fail. Other assertions may also fail during execution
   │
   = Call stack:
     1: main
-            at src/main.nr:5:18
+            at src/main.nr:8:18
 
 error: Assertion failed: Attempt to pop from an empty vector
-  ┌─ src/main.nr:5:18
+  ┌─ src/main.nr:8:18
   │
-5 │     let (_, f) = a.pop_back();
+8 │     let (_, f) = a.pop_back();
   │                  ----------
   │
   = Call stack:
     1: main
-            at src/main.nr:5:18
+            at src/main.nr:8:18
 
 Failed assertion

@@ -164,3 +164,11 @@ Returns true if the field is less than the other field
 ```rust
 pub fn lt(self, another: Field) -> bool
 ```
+
+### gt
+
+Returns true if the field is greater than the other field
+
+```rust
+pub fn gt(self, another: Field) -> bool
+```

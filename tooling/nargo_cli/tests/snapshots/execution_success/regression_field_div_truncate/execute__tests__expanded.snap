@@ -4,6 +4,8 @@ expression: expanded_code
 ---
 use std::convert::UnsafeFrom;
 
+type Truncated = u128;
+
 fn main(inp: u8) {
     let inp: Field = <Field as From<u8>>::from(inp);
     let mut x: Field = -1_Field;

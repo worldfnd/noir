@@ -34,6 +34,8 @@ impl Field {
 
     /// Decomposes `self` into its little endian bit decomposition as a `[bool; N]` array.
     /// This array will be zero padded should not all bits be necessary to represent `self`.
+    /// `N` may exceed the number of bits required to represent the field modulus: the bits
+    /// past those are zero.
     ///
     /// Example:
     ///
@@ -52,27 +54,45 @@ impl Field {
     pub fn to_le_bits<let N: u32>(self: Self) -> [bool; N] {
         // docs:end:to_le_bits
         let bits = __to_le_bits(self);
+        // The number of leading bits that may be non-zero.
+        let kept = if N < MODULUS_BITS { N } else { MODULUS_BITS };
 
         if !is_unconstrained() {
             // Ensure that the byte decomposition does not overflow the modulus
             let p = modulus_le_bits();
-            assert(bits.len() <= p.len());
-            let mut ok = bits.len() != p.len();
-            for i in 0..N {
+            // The decomposition is only bound to `self` modulo the field, so a bit past the
+            // modulus's own has to be held to zero for the bits below it to be the canonical ones.
+            for i in kept..N {
+                assert(!bits[i]);
+            }
+            let mut ok = bits.len() < p.len();
+            for i in 0..kept {
                 if !ok {
-                    if (bits[N - 1 - i] != p[N - 1 - i]) {
-                        assert(p[N - 1 - i]);
+                    if (bits[kept - 1 - i] != p[kept - 1 - i]) {
+                        assert(p[kept - 1 - i]);
                         ok = true;
                     }
                 }
             }
             assert(ok);
         }
-        bits
+
+        if N <= MODULUS_BITS {
+            bits
+        } else {
+            // A field element has no bits past the modulus's own, so those are zero.
+            let mut result = [false; N];
+            for i in 0..kept {
+                result[i] = bits[i];
+            }
+            result
+        }
     }
 
     /// Decomposes `self` into its big endian bit decomposition as a `[bool; N]` array.
     /// This array will be zero padded should not all bits be necessary to represent `self`.
+    /// `N` may exceed the number of bits required to represent the field modulus: the bits
+    /// past those are zero.
     ///
     /// Example:
     ///
@@ -91,15 +111,21 @@ impl Field {
     pub fn to_be_bits<let N: u32>(self: Self) -> [bool; N] {
         // docs:end:to_be_bits
         let bits = __to_be_bits(self);
+        // The number of trailing bits that may be non-zero.
+        let kept = if N < MODULUS_BITS { N } else { MODULUS_BITS };
 
         if !is_unconstrained() {
             // Ensure that the decomposition does not overflow the modulus
             let p = modulus_be_bits();
-            assert(bits.len() <= p.len());
-            let mut ok = bits.len() != p.len();
-            for i in 0..N {
+            // The decomposition is only bound to `self` modulo the field, so a bit past the
+            // modulus's own has to be held to zero for the bits below it to be the canonical ones.
+            for i in 0..N - kept {
+                assert(!bits[i]);
+            }
+            let mut ok = bits.len() < p.len();
+            for i in 0..kept {
                 if !ok {
-                    if (bits[i] != p[i]) {
+                    if (bits[N - kept + i] != p[i]) {
                         assert(p[i]);
                         ok = true;
                     }
@@ -107,11 +133,23 @@ impl Field {
             }
             assert(ok);
         }
-        bits
+
+        if N <= MODULUS_BITS {
+            bits
+        } else {
+            // A field element has no bits past the modulus's own, so those are zero.
+            let mut result = [false; N];
+            for i in 0..kept {
+                result[N - 1 - i] = bits[N - 1 - i];
+            }
+            result
+        }
     }
 
     /// Decomposes `self` into its little endian byte decomposition as a `[u8;N]` array
     /// This array will be zero padded should not all bytes be necessary to represent `self`.
+    /// `N` may exceed the number of bytes required to represent the field modulus: the bytes
+    /// past those are zero.
     ///
     /// Example:
     ///
@@ -121,41 +159,54 @@ impl Field {
     /// ```
     ///
     /// # Failures
-    ///  The length N of the array must be big enough to contain all the bytes of the 'self',
-    ///  and no more than the number of bytes required to represent the field modulus
+    ///  The length N of the array must be big enough to contain all the bytes of the 'self'
     ///
     /// # Safety
     /// The result is ensured to be the canonical decomposition of the field element
     // docs:start:to_le_bytes
     pub fn to_le_bytes<let N: u32>(self: Self) -> [u8; N] {
         // docs:end:to_le_bytes
-        static_assert(
-            N <= modulus_le_bytes().len(),
-            "N must be less than or equal to modulus_le_bytes().len()",
-        );
         // Compute the byte decomposition
         let bytes = self.to_le_radix(256);
+        // The number of leading bytes that may be non-zero.
+        let kept = if N < MODULUS_BYTES { N } else { MODULUS_BYTES };
 
         if !is_unconstrained() {
             // Ensure that the byte decomposition does not overflow the modulus
             let p = modulus_le_bytes();
-            assert(bytes.len() <= p.len());
-            let mut ok = bytes.len() != p.len();
-            for i in 0..N {
+            // The decomposition is only bound to `self` modulo the field, so a byte past the
+            // modulus's own has to be held to zero for the bytes below it to be the canonical ones.
+            for i in kept..N {
+                assert(bytes[i] == 0);
+            }
+            let mut ok = bytes.len() < p.len();
+            for i in 0..kept {
                 if !ok {
-                    if (bytes[N - 1 - i] != p[N - 1 - i]) {
-                        assert(bytes[N - 1 - i] < p[N - 1 - i]);
+                    if (bytes[kept - 1 - i] != p[kept - 1 - i]) {
+                        assert(bytes[kept - 1 - i] < p[kept - 1 - i]);
                         ok = true;
                     }
                 }
             }
             assert(ok);
         }
-        bytes
+
+        if N <= MODULUS_BYTES {
+            bytes
+        } else {
+            // A field element has no bytes past the modulus's own, so those are zero.
+            let mut result = [0; N];
+            for i in 0..kept {
+                result[i] = bytes[i];
+            }
+            result
+        }
     }
 
-    /// Decomposes `self` into its big endian byte decomposition as a `[u8;N]` array of length required to represent the field modulus
+    /// Decomposes `self` into its big endian byte decomposition as a `[u8;N]` array
     /// This array will be zero padded should not all bytes be necessary to represent `self`.
+    /// `N` may exceed the number of bytes required to represent the field modulus: the bytes
+    /// past those are zero.
     ///
     /// Example:
     ///
@@ -165,37 +216,48 @@ impl Field {
     /// ```
     ///
     /// # Failures
-    ///  The length N of the array must be big enough to contain all the bytes of the 'self',
-    ///  and no more than the number of bytes required to represent the field modulus
+    ///  The length N of the array must be big enough to contain all the bytes of the 'self'
     ///
     /// # Safety
     /// The result is ensured to be the canonical decomposition of the field element
     // docs:start:to_be_bytes
     pub fn to_be_bytes<let N: u32>(self: Self) -> [u8; N] {
         // docs:end:to_be_bytes
-        static_assert(
-            N <= modulus_le_bytes().len(),
-            "N must be less than or equal to modulus_le_bytes().len()",
-        );
         // Compute the byte decomposition
         let bytes = self.to_be_radix(256);
+        // The number of trailing bytes that may be non-zero.
+        let kept = if N < MODULUS_BYTES { N } else { MODULUS_BYTES };
 
         if !is_unconstrained() {
             // Ensure that the byte decomposition does not overflow the modulus
             let p = modulus_be_bytes();
-            assert(bytes.len() <= p.len());
-            let mut ok = bytes.len() != p.len();
-            for i in 0..N {
+            // The decomposition is only bound to `self` modulo the field, so a byte past the
+            // modulus's own has to be held to zero for the bytes below it to be the canonical ones.
+            for i in 0..N - kept {
+                assert(bytes[i] == 0);
+            }
+            let mut ok = bytes.len() < p.len();
+            for i in 0..kept {
                 if !ok {
-                    if (bytes[i] != p[i]) {
-                        assert(bytes[i] < p[i]);
+                    if (bytes[N - kept + i] != p[i]) {
+                        assert(bytes[N - kept + i] < p[i]);
                         ok = true;
                     }
                 }
             }
             assert(ok);
         }
-        bytes
+
+        if N <= MODULUS_BYTES {
+            bytes
+        } else {
+            // A field element has no bytes past the modulus's own, so those are zero.
+            let mut result = [0; N];
+            for i in 0..kept {
+                result[N - 1 - i] = bytes[N - 1 - i];
+            }
+            result
+        }
     }
 
     fn to_le_radix<let N: u32>(self: Self, radix: u32) -> [u8; N] {
@@ -263,9 +325,9 @@ impl Field {
     /// Returns `true` if `self` is less than `another`, comparing them as integers in `0..p`.
     ///
     /// `Field` supports `==` and `!=`, but not the ordering operators `<`, `<=`, `>` and `>=`, and
-    /// doesn't implement [`crate::cmp::Ord`]; this is how to order field elements. For `a > b`,
-    /// use `b.lt(a)`. The result is fully constrained. Field arithmetic wraps around, so `-1` is
-    /// the largest field element.
+    /// doesn't implement [`crate::cmp::Ord`]; this and [`Field::gt`] are how to order field
+    /// elements. The result is fully constrained. Field arithmetic wraps around, so `-1` is the
+    /// largest field element.
     ///
     /// Example:
     ///
@@ -288,24 +350,31 @@ impl Field {
         }
     }
 
+    /// Returns `true` if `self` is greater than `another`, comparing them as integers in `0..p`.
+    ///
+    /// Example:
+    ///
+    /// ```noir
+    /// assert(2.gt(1));
+    /// assert(!2.gt(2));
+    /// assert((-1).gt(1));
+    /// ```
+    pub fn gt(self, another: Field) -> bool {
+        another.lt(self)
+    }
+
     /// Convert a little endian byte array to a field element.
     /// If the provided byte array overflows the field modulus then the Field will silently wrap around.
+    /// `N` may exceed the number of bytes required to represent the field modulus.
     ///
     /// Example:
     ///
     /// ```noir
     /// assert_eq(Field::from_le_bytes([4, 3, 2, 1]), 0x01020304);
     /// ```
-    ///
-    /// # Failures
-    /// `N` must be no greater than the number of bytes required to represent the field modulus
     // docs:start:from_le_bytes
     pub fn from_le_bytes<let N: u32>(bytes: [u8; N]) -> Field {
         // docs:end:from_le_bytes
-        static_assert(
-            N <= modulus_le_bytes().len(),
-            "N must be less than or equal to modulus_le_bytes().len()",
-        );
         let mut v = 1;
         let mut result = 0;
 
@@ -318,22 +387,16 @@ impl Field {
 
     /// Convert a big endian byte array to a field element.
     /// If the provided byte array overflows the field modulus then the Field will silently wrap around.
+    /// `N` may exceed the number of bytes required to represent the field modulus.
     ///
     /// Example:
     ///
     /// ```noir
     /// assert_eq(Field::from_be_bytes([1, 2, 3, 4]), 0x01020304);
     /// ```
-    ///
-    /// # Failures
-    /// `N` must be no greater than the number of bytes required to represent the field modulus
     // docs:start:from_be_bytes
     pub fn from_be_bytes<let N: u32>(bytes: [u8; N]) -> Field {
         // docs:end:from_be_bytes
-        static_assert(
-            N <= modulus_be_bytes().len(),
-            "N must be less than or equal to modulus_be_bytes().len()",
-        );
         let mut v = 1;
         let mut result = 0;
 
@@ -346,6 +409,8 @@ impl Field {
 
     /// Convert a little endian byte array to a field element, asserting that the input is a
     /// canonical representation (strictly less than the field modulus).
+    /// `N` may exceed the number of bytes required to represent the field modulus: the bytes
+    /// past those must be zero.
     ///
     /// Example:
     ///
@@ -360,12 +425,18 @@ impl Field {
     pub fn from_le_bytes_checked<let N: u32>(bytes: [u8; N]) -> Field {
         // docs:end:from_le_bytes_checked
         let p = modulus_le_bytes();
-        let mut ok = N != p.len();
-        for i in 0..N {
+        // The number of leading bytes that may be non-zero.
+        let kept = if N < MODULUS_BYTES { N } else { MODULUS_BYTES };
+        // A non-zero byte past the modulus's own encodes a value above the modulus.
+        for i in kept..N {
+            assert(bytes[i] == 0, "input bytes are not a canonical field representation");
+        }
+        let mut ok = N < p.len();
+        for i in 0..kept {
             if !ok {
-                if bytes[N - 1 - i] != p[N - 1 - i] {
+                if bytes[kept - 1 - i] != p[kept - 1 - i] {
                     assert(
-                        bytes[N - 1 - i] < p[N - 1 - i],
+                        bytes[kept - 1 - i] < p[kept - 1 - i],
                         "input bytes are not a canonical field representation",
                     );
                     ok = true;
@@ -378,6 +449,8 @@ impl Field {
 
     /// Convert a big endian byte array to a field element, asserting that the input is a
     /// canonical representation (strictly less than the field modulus).
+    /// `N` may exceed the number of bytes required to represent the field modulus: the bytes
+    /// past those must be zero.
     ///
     /// Example:
     ///
@@ -392,11 +465,20 @@ impl Field {
     pub fn from_be_bytes_checked<let N: u32>(bytes: [u8; N]) -> Field {
         // docs:end:from_be_bytes_checked
         let p = modulus_be_bytes();
-        let mut ok = N != p.len();
-        for i in 0..N {
+        // The number of trailing bytes that may be non-zero.
+        let kept = if N < MODULUS_BYTES { N } else { MODULUS_BYTES };
+        // A non-zero byte past the modulus's own encodes a value above the modulus.
+        for i in 0..N - kept {
+            assert(bytes[i] == 0, "input bytes are not a canonical field representation");
+        }
+        let mut ok = N < p.len();
+        for i in 0..kept {
             if !ok {
-                if bytes[i] != p[i] {
-                    assert(bytes[i] < p[i], "input bytes are not a canonical field representation");
+                if bytes[N - kept + i] != p[i] {
+                    assert(
+                        bytes[N - kept + i] < p[i],
+                        "input bytes are not a canonical field representation",
+                    );
                     ok = true;
                 }
             }
@@ -527,10 +609,10 @@ pub(crate) unconstrained fn field_less_than(x: Field, y: Field) -> bool {
     __field_less_than(x, y)
 }
 
-/// The bytes a field element decomposes into, which is the widest `to_le_bytes` accepts.
+/// The bytes a field element decomposes into. `to_le_bytes` and `to_be_bytes` zero pad past them.
 global MODULUS_BYTES: u32 = modulus_le_bytes().len();
 
-/// The bits a field element decomposes into, which is the widest `to_le_bits` accepts.
+/// The bits a field element decomposes into. `to_le_bits` and `to_be_bits` zero pad past them.
 pub(crate) global MODULUS_BITS: u32 = modulus_num_bits() as u32;
 
 // `Field::lt` reads a field element as `lo + ORDERING_RADIX * hi`, two limbs of half the
@@ -602,7 +684,7 @@ fn assert_ordering_borrow(x: Field, y: Field, incoming_borrow: Field, borrow: bo
 }
 
 mod tests {
-    use crate::{panic::panic, runtime, static_assert};
+    use crate::{panic::panic, runtime};
     use super::{
         assert_ordering_borrow, assert_ordering_limbs, field_less_than, MAX_ORDERING_LIMBS,
         modulus_be_bits, modulus_be_bytes, MODULUS_BITS, MODULUS_BYTES, modulus_le_bits,
@@ -805,6 +887,31 @@ mod tests {
     #[test]
     unconstrained fn test_lt_agrees_with_the_canonical_order_unconstrained() {
         assert_lt_agrees_with_the_canonical_order();
+    }
+
+    fn assert_gt_agrees_with_the_canonical_order() {
+        assert(Field::gt(1, 0));
+        assert(!Field::gt(0, 1));
+        assert(!Field::gt(0, 0));
+        assert(!Field::gt(42, 42));
+        assert(Field::gt(0x100, 1));
+        assert(!Field::gt(1, 0x100));
+        assert(Field::gt(-1, 0));
+        assert(Field::gt(-1, 0x100));
+        assert(!Field::gt(0, -1));
+        assert(Field::gt(-1, -2));
+        assert(!Field::gt(-2, -1));
+    }
+
+    #[test]
+    fn test_gt_agrees_with_the_canonical_order() {
+        assert_gt_agrees_with_the_canonical_order();
+    }
+
+    // `Field::gt` takes a different branch outside a constrained context.
+    #[test]
+    unconstrained fn test_gt_agrees_with_the_canonical_order_unconstrained() {
+        assert_gt_agrees_with_the_canonical_order();
     }
 
     // The checks `Field::lt` puts on its hints, fed the values a dishonest prover could return.
@@ -1079,10 +1186,6 @@ mod tests {
     /// Convert a little endian bit array to a field element.
     /// If the provided bit array overflows the field modulus then the Field will silently wrap around.
     fn from_le_bits<let N: u32>(bits: [bool; N]) -> Field {
-        static_assert(
-            N <= modulus_le_bits().len(),
-            "N must be less than or equal to modulus_le_bits().len()",
-        );
         let mut v = 1;
         let mut result = 0;
 
