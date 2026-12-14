@@ -1,10 +1,10 @@
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_A: Field = 292434322542114415011969994633470574393;
-#[field(not(bn254))]
+#[field(goldilocks)]
 global G_A: Field = 2924343225421144150;
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_B: Field = 157653526363045079447323020681982670581;
-#[field(not(bn254))]
+#[field(goldilocks)]
 global G_B: Field = 1576535263630450794;
 unconstrained fn main() -> pub [u8; 32] {
     func_2([(0, &mut -G_A)]).to_le_bytes()

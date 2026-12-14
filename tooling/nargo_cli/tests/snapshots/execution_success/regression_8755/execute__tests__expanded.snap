@@ -2,10 +2,10 @@
 source: tooling/nargo_cli/tests/execute.rs
 expression: expanded_code
 ---
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_A: Field = 0xdc00cd465f4bdefbeeb6731452b87f39;
 
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_B: Field = 0x769af6f849e086afd7edb61e0caa76f5;
 
 unconstrained fn main() -> pub [u8; 32] {

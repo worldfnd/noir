@@ -4,9 +4,9 @@ use std::convert::UnsafeFrom;
 // truncation after `array_get` optimization replaced the operand.
 //
 // The integer type is narrower than the field, so that the truncation is necessary on every field.
-#[field(bn254)]
+#[field(not(goldilocks))]
 type Truncated = u128;
-#[field(not(bn254))]
+#[field(goldilocks)]
 type Truncated = u32;
 fn main(inp: u8) {
     let inp = Field::from(inp);

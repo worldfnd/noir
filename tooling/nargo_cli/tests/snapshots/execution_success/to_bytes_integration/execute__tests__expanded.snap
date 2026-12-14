@@ -22,13 +22,13 @@ fn main(x: u32, a: [u8; 32]) {
     let _: [bool; 254] = top_bit_element(a).to_le_bits();
 }
 
-#[field(bn254)]
+#[field(not(goldilocks))]
 global BYTE_INDEX: u32 = 10;
 
-#[field(bn254)]
+#[field(not(goldilocks))]
 global BIT_INDEX: u32 = 100;
 
-#[field(bn254)]
+#[field(not(goldilocks))]
 fn top_bit_element(a: [u8; 32]) -> Field {
     Field::from_le_bytes_checked(a)
 }

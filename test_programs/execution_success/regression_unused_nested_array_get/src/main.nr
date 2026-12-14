@@ -1,11 +1,11 @@
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_A: [[Field; 1]; 2] =
     [[-244112236639376348452645045105852040922], [-86306352895169753536594521383676370518]];
-#[field(not(bn254))]
+#[field(goldilocks)]
 global G_A: [[Field; 1]; 2] = [[-2441122366393763484], [-8630635289516975353]];
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_B: Field = 155342861061489534793205612322034234097;
-#[field(not(bn254))]
+#[field(goldilocks)]
 global G_B: Field = 1553428610614895347;
 fn main() {
     if true {

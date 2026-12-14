@@ -1,10 +1,10 @@
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_A: u128 = 34475917616803563277280217276819298828;
-#[field(not(bn254))]
+#[field(goldilocks)]
 global G_A: u32 = 3447591761;
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_B: Field = 297742546099112882246414176413370796930;
-#[field(not(bn254))]
+#[field(goldilocks)]
 global G_B: Field = 2977425460991128822;
 fn main(c: bool) -> pub u32 {
     let mut d: [Field; 1] = func_3(779302847);

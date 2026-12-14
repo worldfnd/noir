@@ -1,12 +1,12 @@
 use std::convert::UnsafeFrom;
-#[field(bn254)]
+#[field(not(goldilocks))]
 global G_B: [(str<2>, Field)] = [
     ("SM", 193432430920915057603408161267722629873),
     ("QK", 28517051330822917784420357897851281178),
     ("XJ", -303354957477210748157621923488550325890),
 ]
     .as_vector();
-#[field(not(bn254))]
+#[field(goldilocks)]
 global G_B: [(str<2>, Field)] = [
     ("SM", 1934324309209150576),
     ("QK", 2851705133082291778),
