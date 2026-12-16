@@ -152,12 +152,12 @@ fn brillig_to_bits() {
     ");
 }
 
-// `to_le_bits::<N>` requesting more limbs than the field is rejected at compile time.
+// `to_le_bits::<N>` requesting more limbs than the field has is accepted, and the limbs past the
+// field's own are zero.
 #[test]
-#[should_panic(expected = "ToRadix num_limbs")]
-fn brillig_to_bits_rejects_more_limbs_than_field_bits() {
+fn brillig_to_bits_accepts_more_limbs_than_field_bits() {
     let src = "
-    brillig(inline) fn foo f0 {
+    brillig(inline) fn main f0 {
       b0(v0: Field):
         v1 = call to_le_bits(v0) -> [u1; 255]
         return v1
@@ -165,6 +165,19 @@ fn brillig_to_bits_rejects_more_limbs_than_field_bits() {
     ";
 
     let _ = ssa_to_brillig_artifacts(src);
+
+    #[cfg(not(feature = "goldilocks"))]
+    {
+        use acvm::{AcirField, FieldElement};
+
+        use crate::brillig::brillig_gen::tests::execute_brillig_from_ssa;
+
+        let bits = execute_brillig_from_ssa(src, vec![FieldElement::from(5u64)]);
+        let mut expected = vec![FieldElement::zero(); 255];
+        expected[0] = FieldElement::one();
+        expected[2] = FieldElement::one();
+        assert_eq!(bits, expected);
+    }
 }
 
 // Tests ToRadix intrinsic code-gen for Brillig.

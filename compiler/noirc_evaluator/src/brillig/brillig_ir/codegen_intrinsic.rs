@@ -62,6 +62,7 @@ impl<F: AcirField + DebugToString, Registers: RegisterAllocator> BrilligContext<
 
     /// Issues a `to_radix` instruction. This instruction will write the modulus of the `source_field` register
     /// and the `radix` register `target_array`, with the number of limbs given by the size of `target_array`.
+    /// That may be more limbs than a field element, excessive limbs will be set to zero.
     ///
     /// If `output_bits` is true, it generates bit limbs, otherwise it generates byte limbs.
     /// If `little_endian` is true, then the `target_array` will contain the results in Little Endian order.
@@ -75,12 +76,6 @@ impl<F: AcirField + DebugToString, Registers: RegisterAllocator> BrilligContext<
     ) {
         assert!(source_field.bit_size == F::max_num_bits());
         assert!(radix.bit_size == 32);
-        assert!(
-            target_array.size.0 <= F::max_num_bits(),
-            "ToRadix num_limbs ({}) exceeds the maximum useful number of limbs ({}) for this field",
-            target_array.size.0,
-            F::max_num_bits()
-        );
 
         let bits_register = self.make_constant_instruction(output_bits.into(), 1);
         self.codegen_initialize_array(target_array);
