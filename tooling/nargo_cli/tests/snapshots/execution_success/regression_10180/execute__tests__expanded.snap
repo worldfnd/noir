@@ -4,11 +4,10 @@ expression: expanded_code
 ---
 use std::convert::UnsafeFrom;
 
-#[field(not(goldilocks))]
 global G_B: [(str<2>, Field)] = @[
-    ("SM", 0x9185bb28e2cfba7cb4079a5c3ada32f1),
-    ("QK", 0x15742f2ed5443bf3c2495d61c7549f1a),
-    ("XJ", 0x30644e72e131a029b85045b68181585c43fbde22bc449717e3070e420da8717f),
+    ("SM", 0x1ad819b5f2d07470),
+    ("QK", 0x27934ab5a5872e42),
+    ("XJ", 0x30644e72e131a029b85045b68181585d2833e84879b9709119c8a04fe32bd728),
 ];
 
 fn main(b: bool) -> pub u128 {
