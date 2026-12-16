@@ -684,7 +684,7 @@ fn assert_ordering_borrow(x: Field, y: Field, incoming_borrow: Field, borrow: bo
 }
 
 mod tests {
-    use crate::{panic::panic, runtime};
+    use crate::{convert::From, panic::panic, runtime};
     use super::{
         assert_ordering_borrow, assert_ordering_limbs, field_less_than, MAX_ORDERING_LIMBS,
         modulus_be_bits, modulus_be_bytes, MODULUS_BITS, MODULUS_BYTES, modulus_le_bits,
@@ -1181,6 +1181,92 @@ mod tests {
         assert_eq(Field::from_le_bytes_checked::<8>(le_bytes), 259);
         let be_bytes: [u8; 8] = [0, 0, 0, 0, 0, 0, 1, 3];
         assert_eq(Field::from_be_bytes_checked::<8>(be_bytes), 259);
+    }
+
+    // Sizes past the modulus's own.
+    global WIDE_BYTES: u32 = MODULUS_BYTES + 8;
+    global WIDE_BITS: u32 = MODULUS_BITS + 8;
+
+    fn assert_decompositions_past_the_modulus_are_zero_padded() {
+        // `-1` leaves no byte and no bit of the modulus's own unused.
+        let p_minus_1: Field = -1;
+
+        let own_bytes: [u8; MODULUS_BYTES] = p_minus_1.to_le_bytes();
+        let le_bytes: [u8; WIDE_BYTES] = p_minus_1.to_le_bytes();
+        let be_bytes: [u8; WIDE_BYTES] = p_minus_1.to_be_bytes();
+        for i in 0..WIDE_BYTES {
+            let expected = if i < MODULUS_BYTES { own_bytes[i] } else { 0 };
+            assert_eq(le_bytes[i], expected);
+            assert_eq(be_bytes[WIDE_BYTES - 1 - i], expected);
+        }
+
+        let own_bits: [bool; MODULUS_BITS] = p_minus_1.to_le_bits();
+        let le_bits: [bool; WIDE_BITS] = p_minus_1.to_le_bits();
+        let be_bits: [bool; WIDE_BITS] = p_minus_1.to_be_bits();
+        for i in 0..WIDE_BITS {
+            let expected = if i < MODULUS_BITS { own_bits[i] } else { false };
+            assert_eq(le_bits[i], expected);
+            assert_eq(be_bits[WIDE_BITS - 1 - i], expected);
+        }
+    }
+
+    #[test]
+    fn test_decompositions_past_the_modulus_are_zero_padded() {
+        assert_decompositions_past_the_modulus_are_zero_padded();
+    }
+
+    // The decompositions take a different branch outside a constrained context.
+    #[test]
+    unconstrained fn test_decompositions_past_the_modulus_are_zero_padded_unconstrained() {
+        assert_decompositions_past_the_modulus_are_zero_padded();
+    }
+
+    /// The bytes of `-1` in `WIDE_BYTES` little endian bytes.
+    fn wide_p_minus_1_le_bytes() -> [u8; WIDE_BYTES] {
+        let own_bytes: [u8; MODULUS_BYTES] = (-1).to_le_bytes();
+        let mut bytes = [0; WIDE_BYTES];
+        for i in 0..MODULUS_BYTES {
+            bytes[i] = own_bytes[i];
+        }
+        bytes
+    }
+
+    fn reversed(bytes: [u8; WIDE_BYTES]) -> [u8; WIDE_BYTES] {
+        let mut reversed = [0; WIDE_BYTES];
+        for i in 0..WIDE_BYTES {
+            reversed[i] = bytes[WIDE_BYTES - 1 - i];
+        }
+        reversed
+    }
+
+    #[test]
+    fn test_from_bytes_past_the_modulus() {
+        let le_bytes = wide_p_minus_1_le_bytes();
+        assert_eq(Field::from_le_bytes::<WIDE_BYTES>(le_bytes), -1);
+        assert_eq(Field::from_be_bytes::<WIDE_BYTES>(reversed(le_bytes)), -1);
+        assert_eq(Field::from_le_bytes_checked::<WIDE_BYTES>(le_bytes), -1);
+        assert_eq(Field::from_be_bytes_checked::<WIDE_BYTES>(reversed(le_bytes)), -1);
+
+        // A byte past the modulus's own wraps around.
+        let mut one_past = [0; WIDE_BYTES];
+        one_past[MODULUS_BYTES] = 1;
+        let wrapped = 256.pow_32(Field::from(MODULUS_BYTES));
+        assert_eq(Field::from_le_bytes::<WIDE_BYTES>(one_past), wrapped);
+        assert_eq(Field::from_be_bytes::<WIDE_BYTES>(reversed(one_past)), wrapped);
+    }
+
+    #[test(should_fail_with = "input bytes are not a canonical field representation")]
+    fn test_from_le_bytes_checked_rejects_a_byte_past_the_modulus() {
+        let mut bytes = [0; WIDE_BYTES];
+        bytes[MODULUS_BYTES] = 1;
+        let _ = Field::from_le_bytes_checked::<WIDE_BYTES>(bytes);
+    }
+
+    #[test(should_fail_with = "input bytes are not a canonical field representation")]
+    fn test_from_be_bytes_checked_rejects_a_byte_past_the_modulus() {
+        let mut bytes = [0; WIDE_BYTES];
+        bytes[WIDE_BYTES - 1 - MODULUS_BYTES] = 1;
+        let _ = Field::from_be_bytes_checked::<WIDE_BYTES>(bytes);
     }
 
     /// Convert a little endian bit array to a field element.

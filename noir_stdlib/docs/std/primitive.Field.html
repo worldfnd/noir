@@ -28,6 +28,7 @@
 <li><a href="#from_be_bytes_checked">from_be_bytes_checked</a></li>
 <li><a href="#from_le_bytes">from_le_bytes</a></li>
 <li><a href="#from_le_bytes_checked">from_le_bytes_checked</a></li>
+<li><a href="#gt">gt</a></li>
 <li><a href="#lt">lt</a></li>
 <li><a href="#pow_32">pow_32</a></li>
 <li><a href="#sgn0">sgn0</a></li>
@@ -158,7 +159,9 @@ x.assert_max_bit_size::&lt;<span class="number">8</span>&gt;();</code></pre></di
 
 <div class="padded-description"><div class="comments">
 <p>Decomposes <code>self</code> into its little endian bit decomposition as a <code>[bool; N]</code> array.
-This array will be zero padded should not all bits be necessary to represent <code>self</code>.</p>
+This array will be zero padded should not all bits be necessary to represent <code>self</code>.
+<code>N</code> may exceed the number of bits required to represent the field modulus: the bits
+past those are zero.</p>
 <p>Example:</p>
 <pre><code><span class="kw">let</span> bits: [bool; <span class="number">8</span>] = <span class="number">2</span>.to_le_bits();
 <span class="kw">assert_eq</span>(bits, [<span class="bool-var">false</span>, <span class="bool-var">true</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>]);</code></pre>
@@ -171,7 +174,9 @@ be able to represent the original <code>Field</code>.</p>
 
 <div class="padded-description"><div class="comments">
 <p>Decomposes <code>self</code> into its big endian bit decomposition as a <code>[bool; N]</code> array.
-This array will be zero padded should not all bits be necessary to represent <code>self</code>.</p>
+This array will be zero padded should not all bits be necessary to represent <code>self</code>.
+<code>N</code> may exceed the number of bits required to represent the field modulus: the bits
+past those are zero.</p>
 <p>Example:</p>
 <pre><code><span class="kw">let</span> bits: [bool; <span class="number">8</span>] = <span class="number">2</span>.to_be_bits();
 <span class="kw">assert_eq</span>(bits, [<span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">false</span>, <span class="bool-var">true</span>, <span class="bool-var">false</span>]);</code></pre>
@@ -184,26 +189,28 @@ be able to represent the original <code>Field</code>.</p>
 
 <div class="padded-description"><div class="comments">
 <p>Decomposes <code>self</code> into its little endian byte decomposition as a <code>[u8;N]</code> array
-This array will be zero padded should not all bytes be necessary to represent <code>self</code>.</p>
+This array will be zero padded should not all bytes be necessary to represent <code>self</code>.
+<code>N</code> may exceed the number of bytes required to represent the field modulus: the bytes
+past those are zero.</p>
 <p>Example:</p>
 <pre><code><span class="kw">let</span> bytes: [u8; <span class="number">4</span>] = <span class="number">0x01020304</span>.to_le_bytes();
 <span class="kw">assert_eq</span>(bytes, [<span class="number">4</span>, <span class="number">3</span>, <span class="number">2</span>, <span class="number">1</span>]);</code></pre>
 <h4>Failures</h4>
-<p>The length N of the array must be big enough to contain all the bytes of the 'self',
-and no more than the number of bytes required to represent the field modulus</p>
+<p>The length N of the array must be big enough to contain all the bytes of the 'self'</p>
 <h4>Safety</h4>
 <p>The result is ensured to be the canonical decomposition of the field element</p></div>
 </div><code id="to_be_bytes" class="code-header">pub fn <a href="#to_be_bytes" class="fn">to_be_bytes</a>&lt;let N: <a href="../std/primitive.u32.html" class="primitive">u32</a>&gt;(self) -> [<a href="../std/primitive.u8.html" class="primitive">u8</a>; N]</code>
 
 <div class="padded-description"><div class="comments">
-<p>Decomposes <code>self</code> into its big endian byte decomposition as a <code>[u8;N]</code> array of length required to represent the field modulus
-This array will be zero padded should not all bytes be necessary to represent <code>self</code>.</p>
+<p>Decomposes <code>self</code> into its big endian byte decomposition as a <code>[u8;N]</code> array
+This array will be zero padded should not all bytes be necessary to represent <code>self</code>.
+<code>N</code> may exceed the number of bytes required to represent the field modulus: the bytes
+past those are zero.</p>
 <p>Example:</p>
 <pre><code><span class="kw">let</span> bytes: [u8; <span class="number">4</span>] = <span class="number">0x01020304</span>.to_be_bytes();
 <span class="kw">assert_eq</span>(bytes, [<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>, <span class="number">4</span>]);</code></pre>
 <h4>Failures</h4>
-<p>The length N of the array must be big enough to contain all the bytes of the 'self',
-and no more than the number of bytes required to represent the field modulus</p>
+<p>The length N of the array must be big enough to contain all the bytes of the 'self'</p>
 <h4>Safety</h4>
 <p>The result is ensured to be the canonical decomposition of the field element</p></div>
 </div><code id="pow_32" class="code-header">pub fn <a href="#pow_32" class="fn">pow_32</a>(self, exponent: Self) -> Self</code>
@@ -232,36 +239,44 @@ exponent's 32 bits, so the circuit size doesn't depend on the value of <code>exp
 <div class="padded-description"><div class="comments">
 <p>Returns <code>true</code> if <code>self</code> is less than <code>another</code>, comparing them as integers in <code>0..p</code>.</p>
 <p><code>Field</code> supports <code>==</code> and <code>!=</code>, but not the ordering operators <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code>, and
-doesn't implement <a href="../std/cmp/trait.Ord.html"><code>crate::cmp::Ord</code></a>; this is how to order field elements. For <code>a &gt; b</code>,
-use <code>b.lt(a)</code>. The result is fully constrained. Field arithmetic wraps around, so <code>-1</code> is
-the largest field element.</p>
+doesn't implement <a href="../std/cmp/trait.Ord.html"><code>crate::cmp::Ord</code></a>; this and <a href="../std/primitive.Field.html#gt"><code>Field::gt</code></a> are how to order field
+elements. The result is fully constrained. Field arithmetic wraps around, so <code>-1</code> is the
+largest field element.</p>
 <p>Example:</p>
 <pre><code><span class="kw">assert</span>(<span class="number">1</span>.lt(<span class="number">2</span>));
 <span class="kw">assert</span>(!<span class="number">2</span>.lt(<span class="number">2</span>));
 <span class="kw">assert</span>(!(-<span class="number">1</span>).lt(<span class="number">1</span>));</code></pre></div>
+</div><code id="gt" class="code-header">pub fn <a href="#gt" class="fn">gt</a>(self, another: Self) -> <a href="../std/primitive.bool.html" class="primitive">bool</a></code>
+
+<div class="padded-description"><div class="comments">
+<p>Returns <code>true</code> if <code>self</code> is greater than <code>another</code>, comparing them as integers in <code>0..p</code>.</p>
+<p>Example:</p>
+<pre><code><span class="kw">assert</span>(<span class="number">2</span>.gt(<span class="number">1</span>));
+<span class="kw">assert</span>(!<span class="number">2</span>.gt(<span class="number">2</span>));
+<span class="kw">assert</span>((-<span class="number">1</span>).gt(<span class="number">1</span>));</code></pre></div>
 </div><code id="from_le_bytes" class="code-header">pub fn <a href="#from_le_bytes" class="fn">from_le_bytes</a>&lt;let N: <a href="../std/primitive.u32.html" class="primitive">u32</a>&gt;(bytes: [<a href="../std/primitive.u8.html" class="primitive">u8</a>; N]) -> Self</code>
 
 <div class="padded-description"><div class="comments">
 <p>Convert a little endian byte array to a field element.
-If the provided byte array overflows the field modulus then the Field will silently wrap around.</p>
+If the provided byte array overflows the field modulus then the Field will silently wrap around.
+<code>N</code> may exceed the number of bytes required to represent the field modulus.</p>
 <p>Example:</p>
-<pre><code><span class="kw">assert_eq</span>(Field::from_le_bytes([<span class="number">4</span>, <span class="number">3</span>, <span class="number">2</span>, <span class="number">1</span>]), <span class="number">0x01020304</span>);</code></pre>
-<h4>Failures</h4>
-<p><code>N</code> must be no greater than the number of bytes required to represent the field modulus</p></div>
+<pre><code><span class="kw">assert_eq</span>(Field::from_le_bytes([<span class="number">4</span>, <span class="number">3</span>, <span class="number">2</span>, <span class="number">1</span>]), <span class="number">0x01020304</span>);</code></pre></div>
 </div><code id="from_be_bytes" class="code-header">pub fn <a href="#from_be_bytes" class="fn">from_be_bytes</a>&lt;let N: <a href="../std/primitive.u32.html" class="primitive">u32</a>&gt;(bytes: [<a href="../std/primitive.u8.html" class="primitive">u8</a>; N]) -> Self</code>
 
 <div class="padded-description"><div class="comments">
 <p>Convert a big endian byte array to a field element.
-If the provided byte array overflows the field modulus then the Field will silently wrap around.</p>
+If the provided byte array overflows the field modulus then the Field will silently wrap around.
+<code>N</code> may exceed the number of bytes required to represent the field modulus.</p>
 <p>Example:</p>
-<pre><code><span class="kw">assert_eq</span>(Field::from_be_bytes([<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>, <span class="number">4</span>]), <span class="number">0x01020304</span>);</code></pre>
-<h4>Failures</h4>
-<p><code>N</code> must be no greater than the number of bytes required to represent the field modulus</p></div>
+<pre><code><span class="kw">assert_eq</span>(Field::from_be_bytes([<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>, <span class="number">4</span>]), <span class="number">0x01020304</span>);</code></pre></div>
 </div><code id="from_le_bytes_checked" class="code-header">pub fn <a href="#from_le_bytes_checked" class="fn">from_le_bytes_checked</a>&lt;let N: <a href="../std/primitive.u32.html" class="primitive">u32</a>&gt;(bytes: [<a href="../std/primitive.u8.html" class="primitive">u8</a>; N]) -> Self</code>
 
 <div class="padded-description"><div class="comments">
 <p>Convert a little endian byte array to a field element, asserting that the input is a
-canonical representation (strictly less than the field modulus).</p>
+canonical representation (strictly less than the field modulus).
+<code>N</code> may exceed the number of bytes required to represent the field modulus: the bytes
+past those must be zero.</p>
 <p>Example:</p>
 <pre><code><span class="kw">assert_eq</span>(Field::from_le_bytes_checked([<span class="number">4</span>, <span class="number">3</span>, <span class="number">2</span>, <span class="number">1</span>]), <span class="number">0x01020304</span>);</code></pre>
 <h4>Failures</h4>
@@ -271,7 +286,9 @@ field modulus.</p></div>
 
 <div class="padded-description"><div class="comments">
 <p>Convert a big endian byte array to a field element, asserting that the input is a
-canonical representation (strictly less than the field modulus).</p>
+canonical representation (strictly less than the field modulus).
+<code>N</code> may exceed the number of bytes required to represent the field modulus: the bytes
+past those must be zero.</p>
 <p>Example:</p>
 <pre><code><span class="kw">assert_eq</span>(Field::from_be_bytes_checked([<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>, <span class="number">4</span>]), <span class="number">0x01020304</span>);</code></pre>
 <h4>Failures</h4>
