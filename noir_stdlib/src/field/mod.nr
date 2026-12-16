@@ -364,8 +364,11 @@ impl Field {
     }
 
     /// Convert a little endian byte array to a field element.
-    /// If the provided byte array overflows the field modulus then the Field will silently wrap around.
-    /// `N` may exceed the number of bytes required to represent the field modulus.
+    ///
+    /// The result is the integer the bytes encode, reduced modulo the field modulus: an input at
+    /// or above the modulus silently wraps around. `N` is not limited, and the bytes past those
+    /// required to represent the field modulus need not be zero. Use
+    /// [`Field::from_le_bytes_checked`] to reject an input that is not canonical.
     ///
     /// Example:
     ///
@@ -386,8 +389,11 @@ impl Field {
     }
 
     /// Convert a big endian byte array to a field element.
-    /// If the provided byte array overflows the field modulus then the Field will silently wrap around.
-    /// `N` may exceed the number of bytes required to represent the field modulus.
+    ///
+    /// The result is the integer the bytes encode, reduced modulo the field modulus: an input at
+    /// or above the modulus silently wraps around. `N` is not limited, and the bytes past those
+    /// required to represent the field modulus need not be zero. Use
+    /// [`Field::from_be_bytes_checked`] to reject an input that is not canonical.
     ///
     /// Example:
     ///
