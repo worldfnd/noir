@@ -137,7 +137,7 @@ pub fn assert_lt(a: Field, b: Field) {
 /// Returns `true` if `a` is greater than `b`, comparing them as integers in `0..p`.
 ///
 /// The result is fully constrained. Only meaningful when compiling for the BN254 field; prefer
-/// [`Field::lt`], which works on any field.
+/// [`Field::gt`], which works on any field.
 ///
 /// Example:
 ///

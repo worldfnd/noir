@@ -83,7 +83,7 @@ elements in order, lexicographically. Deriving it with <code>#[derive(Ord)]</cod
 of a struct in the order they are declared.</p>
 <p><a href="../../std/primitive.Field.html"><code>Field</code></a> doesn't implement <code>Ord</code>, because field elements have no ordering compatible with
 field arithmetic. To compare their integer values, use
-<a href="../../std/primitive.Field.html#lt"><code>Field::lt</code></a>.</p>
+<a href="../../std/primitive.Field.html#lt"><code>Field::lt</code></a> and <a href="../../std/primitive.Field.html#gt"><code>Field::gt</code></a>.</p>
 <p>Example:</p>
 <pre><code>#[derive(Eq, Ord)]
 <span class="kw">struct</span> Version {

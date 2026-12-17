@@ -71,6 +71,7 @@ compiler/noirc_evaluator/src/acir/tests/arrays.rs
 compiler/noirc_evaluator/src/brillig/brillig_gen/brillig_call/code_gen_call.rs
 compiler/noirc_evaluator/src/brillig/brillig_gen/tests/call.rs
 compiler/noirc_evaluator/src/brillig/brillig_gen/tests/mod.rs
+compiler/noirc_evaluator/src/brillig/brillig_ir/codegen_intrinsic.rs
 compiler/noirc_evaluator/src/errors.rs
 compiler/noirc_evaluator/src/lib.rs
 compiler/noirc_evaluator/src/ssa/checks/check_for_underconstrained_values.rs
@@ -184,6 +185,7 @@ compiler/noirc_frontend/src/tests/functions.rs
 compiler/noirc_frontend/src/tests/globals.rs
 compiler/noirc_frontend/src/tests/imports.rs
 compiler/noirc_frontend/src/tests/lambdas.rs
+compiler/noirc_frontend/src/tests/mavros_intrinsics.rs
 compiler/noirc_frontend/src/tests/metaprogramming.rs
 compiler/noirc_frontend/src/tests/name_shadowing.rs
 compiler/noirc_frontend/src/tests/numeric_generics.rs
@@ -274,6 +276,7 @@ noir_stdlib/docs/std/default/trait.Default.html
 noir_stdlib/docs/std/ecdsa_secp256k1/index.html
 noir_stdlib/docs/std/ecdsa_secp256r1/index.html
 noir_stdlib/docs/std/embedded_curve_ops/index.html
+noir_stdlib/docs/std/field/bn254/fn.gt.html
 noir_stdlib/docs/std/field/index.html
 noir_stdlib/docs/std/fn.as_witness.html
 noir_stdlib/docs/std/fn.assert_constant.html
@@ -575,6 +578,7 @@ test_programs/execution_success/double_neg_cond_bool_input/src/main.nr
 test_programs/execution_success/double_neg_cond_global_var/src/main.nr
 test_programs/execution_success/embedded_curve_ops/Prover.toml
 test_programs/execution_success/embedded_curve_ops/src/main.nr
+test_programs/execution_success/field_attribute/src/main.nr
 test_programs/execution_success/field_try_from/Nargo.toml
 test_programs/execution_success/field_try_from/Prover.toml
 test_programs/execution_success/field_try_from/src/main.nr
@@ -700,6 +704,7 @@ test_programs/execution_success/reference_only_used_as_alias/src/main.nr
 test_programs/execution_success/references/src/main.nr
 test_programs/execution_success/regression_10141/src/main.nr
 test_programs/execution_success/regression_10156/src/main.nr
+test_programs/execution_success/regression_10180/Prover.toml
 test_programs/execution_success/regression_10180/src/main.nr
 test_programs/execution_success/regression_10516/src/main.nr
 test_programs/execution_success/regression_10977/src/main.nr
@@ -768,6 +773,7 @@ test_programs/execution_success/regression_noir_claude_1069/src/main.nr
 test_programs/execution_success/regression_oob_constant_tuple_array_get/src/main.nr
 test_programs/execution_success/regression_struct_array_conditional/Prover.toml
 test_programs/execution_success/regression_struct_array_conditional/src/main.nr
+test_programs/execution_success/regression_unused_nested_array_get/src/main.nr
 test_programs/execution_success/regression_while_condition_alias/src/main.nr
 test_programs/execution_success/regression_while_condition_break/src/main.nr
 test_programs/execution_success/regression_while_condition_break_killed/src/main.nr
@@ -971,6 +977,12 @@ tooling/nargo_cli/tests/snapshots/execution_failure/fold_dyn_index_fail/execute_
 tooling/nargo_cli/tests/snapshots/execution_failure/fold_nested_brillig_assert_fail/execute__tests__acir_stderr.snap
 tooling/nargo_cli/tests/snapshots/execution_failure/fold_nested_brillig_assert_fail/execute__tests__brillig_stderr.snap
 tooling/nargo_cli/tests/snapshots/execution_failure/fold_nested_brillig_assert_fail/execute__tests__comptime_stderr.snap
+tooling/nargo_cli/tests/snapshots/execution_failure/invalid_comptime_bits_decomposition/execute__tests__acir_stderr.snap
+tooling/nargo_cli/tests/snapshots/execution_failure/invalid_comptime_bits_decomposition/execute__tests__brillig_stderr.snap
+tooling/nargo_cli/tests/snapshots/execution_failure/invalid_comptime_bits_decomposition/execute__tests__comptime_stderr.snap
+tooling/nargo_cli/tests/snapshots/execution_failure/invalid_comptime_bytes_decomposition/execute__tests__acir_stderr.snap
+tooling/nargo_cli/tests/snapshots/execution_failure/invalid_comptime_bytes_decomposition/execute__tests__brillig_stderr.snap
+tooling/nargo_cli/tests/snapshots/execution_failure/invalid_comptime_bytes_decomposition/execute__tests__comptime_stderr.snap
 tooling/nargo_cli/tests/snapshots/execution_failure/mocks_in_execution/execute__tests__acir_stderr.snap
 tooling/nargo_cli/tests/snapshots/execution_failure/mocks_in_execution/execute__tests__brillig_stderr.snap
 tooling/nargo_cli/tests/snapshots/execution_failure/mocks_in_execution/execute__tests__comptime_stderr.snap
@@ -1273,6 +1285,7 @@ tooling/nargo_cli/tests/snapshots/execution_success/regression_noir_claude_1069/
 tooling/nargo_cli/tests/snapshots/execution_success/regression_oob_constant_tuple_array_get/execute__tests__expanded.snap
 tooling/nargo_cli/tests/snapshots/execution_success/regression_oob_constant_tuple_array_get/execute__tests__stdout.snap
 tooling/nargo_cli/tests/snapshots/execution_success/regression_struct_array_conditional/execute__tests__expanded.snap
+tooling/nargo_cli/tests/snapshots/execution_success/regression_unused_nested_array_get/execute__tests__expanded.snap
 tooling/nargo_cli/tests/snapshots/execution_success/regression_while_condition_alias/execute__tests__expanded.snap
 tooling/nargo_cli/tests/snapshots/execution_success/regression_while_condition_alias/execute__tests__stdout.snap
 tooling/nargo_cli/tests/snapshots/execution_success/regression_while_condition_break/execute__tests__expanded.snap

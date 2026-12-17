@@ -274,7 +274,7 @@ impl Ordering {
 ///
 /// [`Field`] doesn't implement `Ord`, because field elements have no ordering compatible with
 /// field arithmetic. To compare their integer values, use
-/// [`Field::lt`].
+/// [`Field::lt`] and [`Field::gt`].
 ///
 /// Example:
 ///

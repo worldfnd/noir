@@ -85,7 +85,8 @@ example:
 
 ### from_le_bytes
 
-Parses a Little Endian byte array into a field element. If the byte array represents a value
+Parses a Little Endian byte array into a field element. The array may hold more bytes than the
+field modulus has, and none of them is required to be zero. If the byte array represents a value
 greater than or equal to the field modulus then the result will silently wrap around. Use
 [`from_le_bytes_checked`](#from_le_bytes_checked) when canonical inputs are required.
 
@@ -93,7 +94,8 @@ greater than or equal to the field modulus then the result will silently wrap ar
 
 ### from_be_bytes
 
-Parses a Big Endian byte array into a field element. If the byte array represents a value
+Parses a Big Endian byte array into a field element. The array may hold more bytes than the
+field modulus has, and none of them is required to be zero. If the byte array represents a value
 greater than or equal to the field modulus then the result will silently wrap around. Use
 [`from_be_bytes_checked`](#from_be_bytes_checked) when canonical inputs are required.
 
@@ -163,4 +165,12 @@ Returns true if the field is less than the other field
 
 ```rust
 pub fn lt(self, another: Field) -> bool
+```
+
+### gt
+
+Returns true if the field is greater than the other field
+
+```rust
+pub fn gt(self, another: Field) -> bool
 ```
